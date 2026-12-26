@@ -39,6 +39,7 @@ RM2027_Heavy/
 | CAN3 会话与许可 | [Two_Board.c](Connection/Two_Board.c)、[协议说明](Connection/双MC02板间通信结构、接口与实现说明.md#接收超时与状态读取) |
 | CAN3 主循环服务 | [Two_Board_Service.c](Connection/Two_Board_Service.c) |
 | 串口诊断字段 | [Board_Diagnostics.c](Connection/Board_Diagnostics.c)、[字段说明](Connection/双MC02板间通信结构、接口与实现说明.md#串口诊断实现) |
+| 板1四麦轮台架联检 | [只读反馈、串口字段与轮向验收](Test/Chassis_Readonly/板1四麦轮只读联检结构、接口与实现说明.md)，环境 `mc02_chassis_readonly` |
 | 回归测试 | [专项测试指南](Test/模块测试编译与接手说明.md) |
 
 ## 板卡与总线

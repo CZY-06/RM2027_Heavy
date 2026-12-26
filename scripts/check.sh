@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在当前工程执行主机回归和两板交叉构建，不烧录。
+# 在当前工程执行主机回归、两板正式构建与底盘只读专项构建，不烧录。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PLATFORM=""
@@ -17,8 +17,9 @@ if [[ $# -gt 0 ]]; then
 fi
 bash "$ROOT/Test/Dual_Board/run_host_tests.sh"
 bash "$ROOT/Test/Wheel_kinematics/run_host_tests.sh"
+bash "$ROOT/Test/Chassis_Readonly/run_host_tests.sh"
 if [[ -z "$PLATFORM" ]]; then
-    exec pio run --project-dir "$ROOT" -e mc02_board1 -e mc02_board2
+    exec pio run --project-dir "$ROOT" -e mc02_board1 -e mc02_board2 -e mc02_chassis_readonly
 fi
 CONFIG="$(mktemp --suffix=.ini)"
 trap 'rm -f "$CONFIG"' EXIT
@@ -34,4 +35,4 @@ if count != 1:
 Path(output).write_text(text)
 PY
 printf '本次构建临时指定 %s\n' "$PLATFORM"
-pio run --project-dir "$ROOT" --project-conf "$CONFIG" -e mc02_board1 -e mc02_board2
+pio run --project-dir "$ROOT" --project-conf "$CONFIG" -e mc02_board1 -e mc02_board2 -e mc02_chassis_readonly

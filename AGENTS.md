@@ -50,7 +50,7 @@
 | --- | --- |
 | 双板协议、路由、调度和 UART 缓冲 | `bash Test/Dual_Board/run_host_tests.sh` |
 | 麦轮正逆解、方向和单位换算 | `bash Test/Wheel_kinematics/run_host_tests.sh` |
-| 两组主机回归及 PlatformIO 双板构建 | `bash scripts/check.sh` |
+| 全部主机回归及 PlatformIO 正式双板、板1只读专项构建 | `bash scripts/check.sh` |
 | CubeIDE 1.19.0 双角色构建 | `bash scripts/build_cubeide.sh` |
 
 PlatformIO 配置以本机为主。`platformio.ini` 使用 `platformio/ststm32`，日常运行 `bash scripts/check.sh`。在验证记录中写明构建日志实际选用的平台和工具链版本。需要复现指定版本时可用 `--platform` 临时选择。区分源码核对、主机测试、交叉构建、烧录和板端实测。涉及板卡操作时按用户授权核对目标板、镜像角色及探针；交付说明列出实际改动、验证结果和仍待实测的项目。

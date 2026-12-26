@@ -67,10 +67,10 @@ bash scripts/build_cubeide.sh
 
 沿用现有板角色映射。选择 CubeIDE 配置时同时确认板角色，Debug 与 Release 在本项目中分别对应不同板卡。
 
-工程锁定 `platformio/ststm32@20.0.0`。本机仅安装 20.1.0，可用以下命令进行显式替代验证，脚本不会改动锁定配置。
+日常构建由 PlatformIO 解析 `platformio/ststm32`。本机默认选用 ST STM32 20.1.0 和 ARM GCC 7.2.1。运行下面的命令会先执行主机回归，再构建板1与板2。
 
 ```bash
-bash scripts/check.sh --platform ststm32@20.1.0
+bash scripts/check.sh
 ```
 
 ## 当前边界

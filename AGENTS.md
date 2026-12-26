@@ -53,4 +53,4 @@
 | 两组主机回归及 PlatformIO 双板构建 | `bash scripts/check.sh` |
 | CubeIDE 1.19.0 双角色构建 | `bash scripts/build_cubeide.sh` |
 
-PlatformIO 默认使用工程锁定的 `ststm32@20.0.0`。若显式使用替代版本验证，在交付中写明实际版本。区分源码核对、主机测试、交叉构建、烧录和板端实测。涉及板卡操作时按用户授权核对目标板、镜像角色及探针；交付说明列出实际改动、验证结果和仍待实测的项目。
+PlatformIO 配置以本机为主。`platformio.ini` 使用 `platformio/ststm32`，日常运行 `bash scripts/check.sh`。在验证记录中写明构建日志实际选用的平台和工具链版本。需要复现指定版本时可用 `--platform` 临时选择。区分源码核对、主机测试、交叉构建、烧录和板端实测。涉及板卡操作时按用户授权核对目标板、镜像角色及探针；交付说明列出实际改动、验证结果和仍待实测的项目。

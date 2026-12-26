@@ -36,9 +36,9 @@ CubeIDE 项目名为 `RM2027_Heavy`，打开本目录的 `.project`，外设配�
 
 ```bash
 bash scripts/build_cubeide.sh
-bash scripts/check.sh --platform ststm32@20.1.0
+bash scripts/check.sh
 ```
 
-CubeIDE 脚本使用独立临时工作区，并实际构建 Debug 与 Release。PlatformIO 替代平台参数只对该次检查有效，工程仍锁定 20.0.0。
+CubeIDE 脚本使用独立临时工作区，并实际构建 Debug 与 Release。PlatformIO 默认使用本机解析到的 STM32 平台。构建日志的 `PLATFORM` 行记录本次实际版本。
 
 UART5 接收 DMA 缓冲区的位置和缓存一致性将在接入遥控接收时处理。当前只初始化 UART5 和 DMA 外设，不启动接收。

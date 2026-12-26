@@ -16,7 +16,7 @@
             "projectEnvName": "mc02_board1",
             "toolchainBinDir": "/home/czy/.platformio/packages/toolchain-gccarmnoneeabi/bin",
             "internalConsoleOptions": "openOnSessionStart",
-            "svdPath": "/home/czy/.platformio/platforms/ststm32@20.0.0/misc/svd/STM32H723.svd",
+            "svdPath": "/home/czy/.platformio/platforms/ststm32/misc/svd/STM32H723.svd",
             "preLaunchTask": {
                 "type": "PlatformIO",
                 "task": "Pre-Debug"
@@ -30,7 +30,7 @@
             "projectEnvName": "mc02_board1",
             "toolchainBinDir": "/home/czy/.platformio/packages/toolchain-gccarmnoneeabi/bin",
             "internalConsoleOptions": "openOnSessionStart",
-            "svdPath": "/home/czy/.platformio/platforms/ststm32@20.0.0/misc/svd/STM32H723.svd"
+            "svdPath": "/home/czy/.platformio/platforms/ststm32/misc/svd/STM32H723.svd"
         },
         {
             "type": "platformio-debug",
@@ -40,7 +40,7 @@
             "projectEnvName": "mc02_board1",
             "toolchainBinDir": "/home/czy/.platformio/packages/toolchain-gccarmnoneeabi/bin",
             "internalConsoleOptions": "openOnSessionStart",
-            "svdPath": "/home/czy/.platformio/platforms/ststm32@20.0.0/misc/svd/STM32H723.svd",
+            "svdPath": "/home/czy/.platformio/platforms/ststm32/misc/svd/STM32H723.svd",
             "loadMode": "manual"
         }
     ]

@@ -45,4 +45,4 @@ flowchart TD
 3. **正常运行、计数回绕与延时失败**　从 `UINT32_MAX - 500` 开始计时。每轮先调用 `HeavyBoard_Poll()`，再检查时间，最后调用 `osDelay(1U)`。前 1000 次延时开始前最多只过去 999 tick，两项余量仍为 0。第 1001 轮先采样，再让延时返回 `osError`，核对轮询次数、两个模拟值和故障码 5。
 4. **栈溢出和堆分配失败**　分别调用两个钩子。主机的 `Error_Handler()` 用 `longjmp` 跳回本次测试设置的返回位置，读取故障码，避免电脑陷入固件的停机循环。
 
-本专项不启动 MCU 调度器。真实中断响应、运行周期和最小内存余量按[参数手册的上板步骤](../../Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md#runtime)核对。CAN3 和串口数据另由 [Dual_Board](../Dual_Board/Python/run_host_tests.sh) 与 [Can_Bus](../Can_Bus/三路CAN收发与板间链路主机回归说明.md) 检查。
+本专项不启动 MCU 调度器。真实中断响应、运行周期和最小内存余量按[参数手册的上板步骤](../../整车参数配置手册.md#runtime)核对。CAN3 和串口数据另由 [Dual_Board](../Dual_Board/Python/run_host_tests.sh) 与 [Can_Bus](../Can_Bus/三路CAN收发与板间链路主机回归说明.md) 检查。

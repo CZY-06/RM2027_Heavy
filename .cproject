@@ -62,6 +62,7 @@
 									<listOptionValue builtIn="false" value="../Drivers/CMSIS/Device/ST/STM32H7xx/Include"/>
 									<listOptionValue builtIn="false" value="../Drivers/CMSIS/Include"/>
 									<listOptionValue builtIn="false" value="../Extern"/>
+						<listOptionValue builtIn="false" value="../BoardSupport"/>
 									<listOptionValue builtIn="false" value="../Data_Transmit"/>
 									<listOptionValue builtIn="false" value="../Connection"/>
 									<listOptionValue builtIn="false" value="../Wheel_kinematics"/>
@@ -98,10 +99,12 @@
 					<sourceEntries>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Wheel_kinematics"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="BaseLibrary"/>
+						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="BoardSupport"/>
+						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Applcation"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="RC_Control_Computation"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Data_Transmit"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Core"/>
-						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Extern"/>
+						<entry excluding="classic/ChassisSpeed.c" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Extern"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Middlewares"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Drivers"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Connection"/>
@@ -167,6 +170,7 @@
 									<listOptionValue builtIn="false" value="../Drivers/CMSIS/Device/ST/STM32H7xx/Include"/>
 									<listOptionValue builtIn="false" value="../Drivers/CMSIS/Include"/>
 									<listOptionValue builtIn="false" value="../Extern"/>
+						<listOptionValue builtIn="false" value="../BoardSupport"/>
 									<listOptionValue builtIn="false" value="../Data_Transmit"/>
 									<listOptionValue builtIn="false" value="../Connection"/>
 									<listOptionValue builtIn="false" value="../Wheel_kinematics"/>
@@ -203,9 +207,11 @@
 					<sourceEntries>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Wheel_kinematics"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="BaseLibrary"/>
+						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="BoardSupport"/>
+						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Applcation"/>
 						<entry excluding="Uart5_Receive.c" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Data_Transmit"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Core"/>
-						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Extern"/>
+						<entry excluding="classic/ChassisSpeed.c" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Extern"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Middlewares"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Drivers"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Connection"/>

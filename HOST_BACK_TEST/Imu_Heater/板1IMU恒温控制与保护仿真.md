@@ -2,11 +2,11 @@
 
 ## 一、目录结构与调用逻辑
 
-本目录在电脑上模拟热响应，直接编译[板1正式控制器](../../Extern/IMU/板1BMI088测温与恒温控制结构、接口与实现说明.md)。热模型仅用于主机，不参与固件构建。
+本目录在电脑上模拟热响应，直接编译[板1正式控制器](../../BoardSupport/IMU/板1BMI088测温与恒温控制结构、接口与实现说明.md)。热模型仅用于主机，不参与固件构建。
 
 | 文件 | 职责 |
 | --- | --- |
-| [ImuHeater.h](../../Extern/IMU/ImuHeater.h) · [ImuHeater.c](../../Extern/IMU/ImuHeater.c) | 接收测温与时标，计算建议输出并处理故障 |
+| [Temperature_Hold.h](../../BaseLibrary/Temperature_Hold.h) · [Temperature_Hold.c](../../BaseLibrary/Temperature_Hold.c) | 接收测温与时标，计算建议输出并处理故障 |
 | `test_imu_heater.c` | 输入模拟温度、无效样本和断流，使用一阶热模型做闭环回归 |
 | `Python/run_host_tests.sh` | 用本机 C 编译器构建并运行测试 |
 
@@ -30,8 +30,8 @@ bash HOST_BACK_TEST/Imu_Heater/Python/run_host_tests.sh
 
 | 函数 | 调用方法和结果 |
 | --- | --- |
-| `ImuHeater_Init(heater, nowMs)` | 在专项启动时传入非空实例和当前毫秒时标。清除输出、积分与锁定，进入等待状态。故障处理循环不得反复初始化，否则会解除超温锁定 |
-| `ImuHeater_Poll(heater, nowMs, sample)` | 传入当前毫秒时标及一个新测温事件。事件包括采样时标、摄氏温度和有效标志。没有新事件时传 NULL，失败的测温传 valid=false。返回 0 至 500 的建议比较值，可从实例的 state 读取原因 |
+| `Temperature_Hold_Init(heater, nowMs)` | 在专项启动时传入非空实例和当前毫秒时标。清除输出、积分与锁定，进入等待状态。故障处理循环不得反复初始化，否则会解除超温锁定 |
+| `Temperature_Hold_Poll(heater, nowMs, sample)` | 传入当前毫秒时标及一个新测温事件。事件包括采样时标、摄氏温度和有效标志。没有新事件时传 NULL，失败的测温传 valid=false。返回 0 至 500 的建议比较值，可从实例的 state 读取原因 |
 | `LimitTicks(value)` | 内部函数，将浮点计数限制在可用范围 |
 | `StopHeating(heater, state, nowMs)` | 内部函数，写入等待或保护状态，清掉积分与建议输出，并记录解除普通故障所需跨过的时标 |
 

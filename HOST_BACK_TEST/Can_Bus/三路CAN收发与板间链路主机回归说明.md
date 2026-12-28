@@ -32,7 +32,7 @@ flowchart TD
     H --> I[link_tick 检查超时]
 ```
 
-本专项编译正式的 [CAN 驱动](../../Data_Transmit/Mc02CanBus.c)、[路由](../../Extern/Common/Mc02CanProtocol.c)、[板间服务](../../Connection/Two_Board_Service.c) 和 [协议](../../Connection/Two_Board.c)。另一个 [板级调度测试](../Dual_Board/test_board_runtime.c) 从 `HeavyBoard_Poll()` 进入，用预置队列验证 1 ms 调度、板角色入口和服务层防御分支。两组测试各自运行，均不连接真实板卡。
+本专项编译正式的 [CAN 驱动](../../Data_Transmit/Mc02CanBus.c)、[路由](../../Data_Transmit/Mc02CanProtocol.c)、[板间服务](../../Connection/Two_Board_Service.c) 和 [协议](../../Connection/Two_Board.c)。另一个 [板级调度测试](../Dual_Board/test_board_runtime.c) 从 `HeavyBoard_Poll()` 进入，用预置队列验证 1 ms 调度、板角色入口和服务层防御分支。两组测试各自运行，均不连接真实板卡。
 
 ## 二、函数接口、作用与参数
 

@@ -2,7 +2,7 @@
 #define HOST_MC02_CAN_BUS_H  /*!< 防止重复包含 Mc02CanBus.h。 */
 #include "stm32h7xx_hal.h"
 #include <stdbool.h>
-#include "Common/Mc02CanProtocol.h" /* 测试沿用正式总线编号和反馈类型。 */
+#include "Mc02CanProtocol.h" /* 测试沿用正式总线编号和反馈类型。 */
 #define FDCAN_TX_EVENT 0x400000U  /*!< 主机测试模拟的 FDCAN 发送完成事件标志。 */
 typedef struct {
   uint8_t bus;

@@ -56,7 +56,7 @@ static void StartBoard(void)
   PollAfter(1500U);
   HOST_ASSERT(!line[0] && imu.sensor.phase == BMI088_POWER_WAIT);
   PollAfter(6U);
-  HOST_ASSERT(strstr(line, "wait_sample") && imu.heater.state == HEATER_WAIT_SAMPLE);
+  HOST_ASSERT(strstr(line, "wait_sample") && imu.heater.state == TEMPERATURE_HOLD_WAIT_SAMPLE);
   PollAfter(1499U);
   HOST_ASSERT(!line[0] && !starts && !writes && !imu.heater.compare);
 }
@@ -91,7 +91,7 @@ int main(void)
   fail = 1U;
   PollAfter(1500U);
   HOST_ASSERT(strstr(line, "reason=spi") && !strstr(line, "temp_c") && !imu.pwm);
-  HOST_ASSERT(imu.heater.state == HEATER_SENSOR_FAULT && !imu.heater.compare);
+  HOST_ASSERT(imu.heater.state == TEMPERATURE_HOLD_SENSOR_FAULT && !imu.heater.compare);
   fail = 0U;
   PollAfter(1500U);
   PollAfter(6U);
@@ -116,7 +116,7 @@ int main(void)
   PollAfter(1500U);
   PollAfter(6U);
   PollAfter(1500U);
-  HOST_ASSERT(strstr(line, "temp_c=23.000") && imu.heater.state == HEATER_OVERTEMP);
+  HOST_ASSERT(strstr(line, "temp_c=23.000") && imu.heater.state == TEMPERATURE_HOLD_OVERTEMP);
   HOST_ASSERT(!imu.heater.compare && !imu.pwm);
 
   HOST_STEP("超过工作范围的高温原始码也锁定，不将越界值标为有效");

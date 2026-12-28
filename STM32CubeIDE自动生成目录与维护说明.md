@@ -20,12 +20,12 @@ CubeIDE 项目名为 `RM2027_Heavy`，打开本目录的 `.project`，外设配�
 
 ## 再生成维护
 
-逐项配置见[双 MC02 参数配置手册](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md)。保留 Keep User Code，重新生成后逐项核对。
+逐项配置见[双 MC02 参数配置手册](整车参数配置手册.md)。保留 Keep User Code，重新生成后逐项核对。
 
 1. `main.c` 的 `USER CODE Includes` 包含 `HeavyBoard.h`，`USER CODE 2` 调用 `HeavyBoard_Init(&hfdcan1, &hfdcan2, &hfdcan3)`。调度器意外返回时，`USER CODE 3` 进入 `Error_Handler()`。
 2. `freertos.c` 保留 `Includes`、`PTD`、`Variables`、`Init`、`RTOS_THREADS`、`StartDefaultTask` 和异常钩子区 `4`、`5`。应用任务仅有 `defaultTask`，由它调用 `HeavyBoard_Poll()` 并等待一个节拍。
 3. 核对 TIM6_DAC 抢占优先级 4、HAL 时基回调和内核的 SysTick 入口。USART1 的 NVIC 和 `USART1_IRQHandler` 由 [Uart1_Buffer.c](Data_Transmit/Uart1_Buffer.c) 提供，保持 .ioc 中 USART1 全局中断未勾选。若以后移交给生成代码，先统一入口。
-4. 对照 [任务与构建检查](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md#runtime) 核对内核源文件、移植层及堆实现。新增目录同步检查 `.cproject` 和 `platformio.ini` 的源文件与包含路径。
+4. 对照 [任务与构建检查](整车参数配置手册.md#runtime) 核对内核源文件、移植层及堆实现。新增目录同步检查 `.cproject` 和 `platformio.ini` 的源文件与包含路径。
 
 两套 CubeIDE 配置均包含 `Connection`、`Data_Transmit`、`Extern` 的源目录及头文件路径，构建路径使用项目变量。Eclipse `.cproject` 的 fileVersion 处理指令需要保留。
 

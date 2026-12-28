@@ -3,13 +3,13 @@
 #define IMU_SERVICE_H  /*!< 防止重复包含板1 IMU 服务。 */
 
 #include "Bmi088.h"
-#include "ImuHeater.h"
+#include "Temperature_Hold.h"
 #include "tim.h"
 
 typedef struct
 {
   Bmi088 sensor;            /*!< SPI2 采集状态，仅在测温事件到达时更新温度。 */
-  ImuHeater heater;         /*!< 恒温建议值和保护状态，传感器重试时保留超温锁定。 */
+  Temperature_Hold heater;         /*!< 恒温建议值和保护状态，传感器重试时保留超温锁定。 */
   TIM_HandleTypeDef *timer; /*!< 板1常驻 TIM3，关闭加热时不操作定时器。 */
   uint16_t pwm;             /*!< 已下发的比较值，0 至 500 计数，未启用时为 0。 */
   bool started;             /*!< 正式镜像首次成功开启 PWM 后置位。 */

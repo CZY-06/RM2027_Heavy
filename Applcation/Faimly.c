@@ -1,5 +1,5 @@
 /**
-  * @file    HeavyBoard.c
+  * @file    Faimly.c
   * @brief   三路 CAN 统一初始化及板角色服务调度。
   */
 #include "HeavyBoard.h"
@@ -18,7 +18,10 @@ static uint32_t lastControlUs;
 static uint32_t lastReportUs;
 
 
-/** @brief 外设由 CubeMX 初始化，本函数绑定应用、共用 CAN 服务和板1遥控输入。 */
+/** @brief 外设由 CubeMX 初始化，本函数绑定应用、共用 CAN 服务和板1遥控输入。
+ * @param[in] can1、can2、can3 已初始化并在任务期间有效的三路 CAN 句柄。
+ * @return 初始化成功为 HAL_OK，重复调用或 CAN 服务初始化失败为 HAL_ERROR。
+ */
 HAL_StatusTypeDef HeavyBoard_Init(FDCAN_HandleTypeDef *can1,
                                 FDCAN_HandleTypeDef *can2,
                                 FDCAN_HandleTypeDef *can3)

@@ -4,7 +4,7 @@
 
 本组件只有三个文件。[Pid.h](Pid.h) 声明接口和状态，[Pid.c](Pid.c) 实现算法，本页说明如何接入。只依赖标准 C 和数学库。主机用 GCC 链接时加 `-lm`。
 
-板1底盘的 [ChassisSpeed.c](../Test/Chassis_Speed/ChassisSpeed.c) 是第一个调用者。在 [ChassisMotion.h](../Test/Chassis_Speed/ChassisMotion.h) 找 `wheelSpeedPid` 可看到六项底盘标定，找 `SpeedCurrent` 可看到每拍调用。四轮共享只读标定，每个轮位各自持有一个 `PidState`。底盘决定死区、前馈、本拍电流上限和输出变化率。库只接收误差、时间及输出量，无需访问 CAN 或板级状态。
+板1底盘的 [ChassisSpeed.c](../Extern/classic/ChassisSpeed.c) 是第一个调用者。在 [ChassisMotion.h](../Extern/classic/ChassisMotion.h) 找 `wheelSpeedPid` 可看到六项底盘标定，找 `SpeedCurrent` 可看到每拍调用。四轮共享只读标定，每个轮位各自持有一个 `PidState`。底盘决定死区、前馈、本拍电流上限和输出变化率。库只接收误差、时间及输出量，无需访问 CAN 或板级状态。
 
 ## 二、函数接口、作用与参数
 
@@ -101,7 +101,7 @@ float requested = Pid_StepWithOptions(&control, &cfg, &options, target, measured
 
 ## 四、调参指南
 
-底盘参数入口在 [ChassisMotion.h](../Test/Chassis_Speed/ChassisMotion.h) 的 `wheelSpeedPid`。该底盘当前走 `Pid_Step`。新模块通过 `Pid_StepWithOptions` 启用的选项只作用于该实例。
+底盘参数入口在 [ChassisMotion.h](../Extern/classic/ChassisMotion.h) 的 `wheelSpeedPid`。该底盘当前走 `Pid_Step`。新模块通过 `Pid_StepWithOptions` 启用的选项只作用于该实例。
 
 1. **先留对照。** 保存现有参数和一段相同输入下的记录。逐轮对齐目标、原始及滤波反馈、PID 请求、最终提交给定和停车原因。若记录缺少某一项，先记为未知。
 2. **按现象选一个参数。** 起步反应慢时先看目标本身是否还在爬升，再看 PID 请求和提交给定是否分开。若两者长时间有差，先定位限制发生在哪一级。若目标和给定均已稳定而反馈仍有持续偏差，再检查积分是否被限幅或冻结。

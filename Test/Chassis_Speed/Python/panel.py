@@ -34,6 +34,28 @@ def packet(op, token=0):
     return body + struct.pack(">H", binascii.crc_hqx(body, 0xFFFF))
 
 
+LINK_HEADER = "rx_host_s,tx_start_s,tx_return_s,event,op,tx_token,rx_token,replies,lines,bytes_written\n"
+
+
+def write_traced(port, frame, trace, received=None, sample=None, lines=0):
+    """发送原始指令一次并记录主机时标。received 是解析前的收行时标，lines 是此次完整行数。"""
+    start = time.monotonic()
+    count = None
+    try:
+        count = port.write(frame)
+        if count != len(frame):
+            raise OSError("串口指令只写入部分字节")
+    finally:
+        if trace is not None:
+            rx = "" if received is None else f"{received:.6f}"
+            trace.write(f"{rx},{start:.6f},{time.monotonic():.6f},"
+                        f"{'reply' if sample is not None else 'input'},{chr(frame[1])},"
+                        f"{int.from_bytes(frame[2:6], 'big')},"
+                        f"{sample.token if sample is not None else ''},"
+                        f"{sample.replies if sample is not None else ''},{lines},"
+                        f"{count if count is not None else ''}\n")
+
+
 @dataclass
 class Sample:
     """四轮按 ID1 至 ID4 排列，旧版没有反馈电流、温度和保护快照。"""
@@ -374,7 +396,7 @@ def input_result(source, down, drive, control, inputs):
     return "本机无可用许可"
 
 
-def run(root, port, drive, log, events=None):
+def run(root, port, drive, log, events=None, trace=None):
     """在图形界面线程完成收发，窗口卡住时不会有后台线程继续维持给定。"""
     import tkinter as tk
     from tkinter import ttk
@@ -383,7 +405,7 @@ def run(root, port, drive, log, events=None):
     def write(frame):
         if port is not None:
             try:
-                port.write(frame)
+                write_traced(port, frame, trace)
             except OSError:
                 control.stop()
                 control.link = False
@@ -493,9 +515,10 @@ def run(root, port, drive, log, events=None):
                 if len(lines) > 1:
                     stop()
                     control.last = None
+                received = time.monotonic()
                 sample = Sample.parse(lines[-1])
                 last_time = time.monotonic()
-                port.write(control.reply(sample))
+                write_traced(port, control.reply(sample), trace, received, sample, len(lines))
                 log.write(sample.csv_row(last_time))
                 walk = sample.profile == DRIVE_PROFILE
                 detail = "按住持续驱动 · 松键减速 · 未测功率" if walk else "旧版固件仅观察"
@@ -560,11 +583,13 @@ def main():
         root = tk.Tk()
         with serial.Serial(args.port, 115200, timeout=0, write_timeout=0.02, exclusive=True) as port, \
                 path.open("x", encoding="utf-8", buffering=1) as log, \
-                path.with_name(path.name.replace("chassis-", "inputs-", 1)).open("x", encoding="utf-8", buffering=1) as events:
+                path.with_name(path.name.replace("chassis-", "inputs-", 1)).open("x", encoding="utf-8", buffering=1) as events, \
+                path.with_name(path.name.replace("chassis-", "link-", 1)).open("x", encoding="utf-8") as trace:
+            trace.write(LINK_HEADER)
             events.write("host_s,source,edge,board_state,host_op,result\n")
             log.write(CSV_HEADER)
             print("本次日志", path)
-            run(root, port, args.drive, log, events)
+            run(root, port, args.drive, log, events, trace)
     except (OSError, tk.TclError) as error:
         parser.exit(1, f"无法打开面板或串口，{error}\n")
 

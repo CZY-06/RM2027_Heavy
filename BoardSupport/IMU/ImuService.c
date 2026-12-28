@@ -11,7 +11,7 @@ void ImuService_Init(ImuService *imu, SPI_HandleTypeDef *spi, TIM_HandleTypeDef 
 {
   *imu = (ImuService){.timer = timer};
   Bmi088_Init(&imu->sensor, spi);
-  ImuHeater_Init(&imu->heater, HAL_GetTick());
+  Temperature_Hold_Init(&imu->heater, HAL_GetTick());
 }
 
 
@@ -52,13 +52,13 @@ static void ApplyHeating(ImuService *imu)
 
 
 /** @brief 将当前恒温状态转换为诊断文字，锁定后仍允许继续观察传感器温度。 */
-static const char *HeaterState(ImuHeaterState state)
+static const char *HeaterState(Temperature_HoldState state)
 {
   switch (state)
   {
-    case HEATER_WAIT_SAMPLE: return "wait_sample";
-    case HEATER_REGULATING: return "regulating";
-    case HEATER_OVERTEMP: return "overtemp";
+    case TEMPERATURE_HOLD_WAIT_SAMPLE: return "wait_sample";
+    case TEMPERATURE_HOLD_REGULATING: return "regulating";
+    case TEMPERATURE_HOLD_OVERTEMP: return "overtemp";
     default: return "sensor_fault";
   }
 }
@@ -77,7 +77,7 @@ static void ReportImu(const ImuService *imu, Bmi088Event event)
   }
 
   const char *reason = event == BMI088_READY ? "wait_sample" : Bmi088_Reason(event);
-  if (event == BMI088_SAMPLE && imu->heater.state == HEATER_SENSOR_FAULT) reason = "timeout";
+  if (event == BMI088_SAMPLE && imu->heater.state == TEMPERATURE_HOLD_SENSOR_FAULT) reason = "timeout";
   Uart1Buffer_Printf("IMU,acc=0x%02X,gyro=0x%02X,valid=%u%s,reason=%s,state=%s,"
                     "request=%u,heater=%s,pwm=%u\r\n",
                     (unsigned)imu->sensor.accId, (unsigned)imu->sensor.gyroId,
@@ -92,7 +92,7 @@ static void ReportImu(const ImuService *imu, Bmi088Event event)
 void ImuService_Poll(ImuService *imu)
 {
   Bmi088Event event = Bmi088_Poll(&imu->sensor);
-  ImuTemperature sample = {0};
+  Temperature_HoldSample sample = {0};
   bool hasEvent = event != BMI088_IDLE && event != BMI088_READY;
   if (hasEvent)
   {
@@ -102,7 +102,7 @@ void ImuService_Poll(ImuService *imu)
     if (sample.valid) sample.celsius = imu->sensor.milliC / 1000.0f;
   }
 
-  (void)ImuHeater_Poll(&imu->heater, HAL_GetTick(), hasEvent ? &sample : NULL);
+  (void)Temperature_Hold_Poll(&imu->heater, HAL_GetTick(), hasEvent ? &sample : NULL);
 #if IMU_HEATER_ENABLE
   ApplyHeating(imu);
 #endif

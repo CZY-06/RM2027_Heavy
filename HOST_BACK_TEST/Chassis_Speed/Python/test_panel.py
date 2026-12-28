@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """验证电脑持续驱动面板协议、双向回包确认和失联时的撤销行为。"""
 import csv
+import io
 import importlib.util
 import sys
 from pathlib import Path
@@ -239,6 +240,17 @@ def main():
                 check(True, "拒绝截断快照、无效轮位或错误的运动状态")
             else:
                 check(False, "错误的快照被接受")
+
+    record("STEP", "主机串口收发轨迹记录原始帧、报告序号和写入长度")
+    port, trace = io.BytesIO(), io.StringIO()
+    probe = sample(1234, 9)
+    panel.write_traced(port, panel.packet("P", 1234), trace, 5.0, probe, 2)
+    panel.write_traced(port, panel.packet("X"), trace)
+    rx, stop = csv.DictReader((panel.LINK_HEADER + trace.getvalue()).splitlines())
+    check(port.getvalue() == panel.packet("P", 1234) + panel.packet("X"), "记录时保持串口字节顺序与内容")
+    check(rx["rx_token"] == rx["tx_token"] == "1234" and rx["lines"] == "2"
+          and rx["replies"] == "9" and rx["bytes_written"] == "8", "回包关联同批报告与发送长度")
+    check(stop["op"] == "X" and not stop["rx_token"] and stop["event"] == "input", "异步停止与遥测回包单独标记")
 
     record("STEP", "电脑回包握手、自动解锁和方向控制")
     control = panel.Control(True)

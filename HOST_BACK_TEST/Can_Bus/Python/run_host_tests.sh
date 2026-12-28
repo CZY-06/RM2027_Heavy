@@ -8,9 +8,9 @@ trap 'rm -rf "$out"' EXIT
 cd "$root"
 
 for role in 1 2; do
-    flags=(-std=c11 -Wall -Wextra -Werror -DMC02_DUAL_BOARD=1 -DMC02_BOARD_ROLE="$role" -IExtern)
+    flags=(-std=c11 -Wall -Wextra -Werror -DMC02_DUAL_BOARD=1 -DMC02_BOARD_ROLE="$role" -IData_Transmit)
     # 板2路由只检查端口、ID 与长度，保留统一接口中的 data 参数。
-    "${CC:-gcc}" "${flags[@]}" -Wno-unused-parameter -c Extern/Common/Mc02CanProtocol.c -o "$out/route.o"
+    "${CC:-gcc}" "${flags[@]}" -Wno-unused-parameter -c Data_Transmit/Mc02CanProtocol.c -o "$out/route.o"
     "${CC:-gcc}" "${flags[@]}" -DSTM32H723xx -DUSE_HAL_DRIVER \
         -I"$here/host" -IData_Transmit -IConnection -ICore/Inc \
         -isystem Drivers/STM32H7xx_HAL_Driver/Inc -isystem Drivers/CMSIS/Include \

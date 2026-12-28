@@ -10,9 +10,9 @@
 | `Uart5_Receive` | 保存 UART5 DMA 字节、接收时标和事件，出错时在板级任务恢复 | [Uart5_Receive.h](Uart5_Receive.h) · [Uart5_Receive.c](Uart5_Receive.c) |
 | `Uart1_Buffer` | USART1 发送缓冲及读写位置。文本由诊断层提供，串口参数由 CubeMX 初始化 | [Uart1_Buffer.h](Uart1_Buffer.h) · [Uart1_Buffer.c](Uart1_Buffer.c) |
 
-**上电。** `main` 完成外设初始化后，`HeavyBoard_Init` 先将三个 FDCAN 句柄交给 `Mc02Can_Init`。成功后调用 `Uart1Buffer_Init` 清空发送队列，再初始化本板的双板通信服务。USART1 调试口使用 PA9 TX、PA10 RX、115200 8N1。见 [板级入口](../Connection/HeavyBoard.c) 和 [串口初始化](../Core/Src/usart.c)。
+**上电。** `main` 完成外设初始化后，`HeavyBoard_Init` 先将三个 FDCAN 句柄交给 `Mc02Can_Init`。成功后调用 `Uart1Buffer_Init` 清空发送队列，再初始化本板的双板通信服务。USART1 调试口使用 PA9 TX、PA10 RX、115200 8N1。见 [板级入口](../Applcation/Faimly.c) 和 [串口初始化](../Core/Src/usart.c)。
 
-**运行。** CAN1、CAN2、CAN3 分别收包。双板服务在板级任务中轮询发送完成状态，并用 `Mc02Can_TakeRxBus` 按到达顺序取出 CAN3 队列中的帧，交给协议层处理。诊断层用 `Uart1Buffer_Printf` 写入文本，每轮 `HeavyBoard_Poll` 最后调用 `Uart1Buffer_Poll`。设备帧的放行规则由 `Mc02Can_CheckRx`、`Mc02Can_CheckTx` 提供，CAN3 的序号和回显由双板协议管理。见 [CAN3 服务](../Connection/Two_Board_Service.c)、[串口诊断](../Connection/Board_Diagnostics.c) 和 [帧校验接口](../Extern/Common/Mc02CanProtocol.h)。
+**运行。** CAN1、CAN2、CAN3 分别收包。双板服务在板级任务中轮询发送完成状态，并用 `Mc02Can_TakeRxBus` 按到达顺序取出 CAN3 队列中的帧，交给协议层处理。诊断层用 `Uart1Buffer_Printf` 写入文本，每轮 `HeavyBoard_Poll` 最后调用 `Uart1Buffer_Poll`。设备帧的放行规则由 `Mc02Can_CheckRx`、`Mc02Can_CheckTx` 提供，CAN3 的序号和回显由双板协议管理。见 [CAN3 服务](../Connection/Two_Board_Service.c)、[串口诊断](../Connection/Board_Diagnostics.c) 和 [帧校验接口](Mc02CanProtocol.h)。
 
 ```mermaid
 flowchart TD

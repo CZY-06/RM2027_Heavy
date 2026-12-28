@@ -5,7 +5,7 @@
 #ifndef MC02_CAN_BUS_H
 #define MC02_CAN_BUS_H  /*!< 防止重复包含 Mc02CanBus.h。 */
 
-#include "Common/Mc02CanProtocol.h"
+#include "Mc02CanProtocol.h"
 #include "fdcan.h"
 #include <stdbool.h>
 #include <stdint.h>

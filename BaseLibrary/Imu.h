@@ -1,9 +1,20 @@
-/** @file Bmi088.h @brief MC02 板载 BMI088 的双器件身份、电源回读和测温接口。 */
-#ifndef BMI088_H
-#define BMI088_H  /*!< 防止重复包含 BMI088 采集接口。 */
+/** @file Imu.h @brief BMI088 身份与温度采集接口。 */
+#ifndef RM2027_IMU_H
+#define RM2027_IMU_H /*!< IMU 基础库头文件保护。 */
 
-#include "spi.h"
+#include <stdbool.h>
 #include <stdint.h>
+
+#define IMU_SAMPLE_PERIOD_MS 1500U /*!< 测温及故障后重新探测间隔，ms。增大后，温度更新更慢。 */
+
+/** @brief 平台传输与时钟接口。context 和回调在采集实例使用期间有效。 */
+typedef struct
+{
+  void *context; /*!< 平台外设句柄，原样传给回调。 */
+  bool (*transfer)(void *context, bool accel, uint8_t *tx, uint8_t *rx, uint16_t size);
+                 /*!< 同步传输 size 字节。accel 选择加速度计，false 选择陀螺仪。回调负责片选，成功返回 true。 */
+  uint32_t (*millis)(void *context); /*!< 读取单调毫秒时钟，允许 32 位回绕。 */
+} Bmi088Bus;
 
 typedef enum
 {
@@ -25,7 +36,7 @@ typedef enum
 
 typedef struct
 {
-  SPI_HandleTypeDef *spi; /*!< 初始化时绑定的常驻 SPI2 句柄。 */
+  Bmi088Bus bus;          /*!< 初始化时复制的总线与时钟接口。 */
   Bmi088Phase phase;      /*!< 由轮询更新的采集阶段。 */
   uint32_t lastMs;        /*!< 上次操作结束时的 HAL 毫秒时标。 */
   uint8_t accId;          /*!< 本次探测或采样读到的加速度计 ID，未读到时为 0。 */
@@ -33,11 +44,11 @@ typedef struct
   int32_t milliC;         /*!< 新温度，单位 0.001 ℃，仅 SAMPLE 和 RANGE_ERROR 事件可用。 */
 } Bmi088;
 
-/** @brief 板级启动时释放片选并准备首次探测，不在初始化过程中等待传感器。
- * @param[out] sensor 非空采集实例，保留至任务结束。
- * @param[in,out] spi 已初始化且在运行期间有效的 SPI2 句柄。
+/** @brief 使用平台回调建立采集实例，调用前确保片选已释放。
+ * @param[out] sensor 非空实例，初始化后由轮询更新。
+ * @param[in] bus 同步传输与毫秒时钟，两个回调均须有效，接口按值保存。
  */
-void Bmi088_Init(Bmi088 *sensor, SPI_HandleTypeDef *spi);
+void Bmi088_InitWithBus(Bmi088 *sensor, Bmi088Bus bus);
 
 /** @brief 板级任务每轮检查时间，到期后推进一次电源配置或测温。
  * @param[in,out] sensor 已初始化的非空实例，失败后自动安排重试。

@@ -1,5 +1,5 @@
 #include "../Host_Trace/HostTrace.h"
-#include "Common/Mc02CanProtocol.h"
+#include "Mc02CanProtocol.h"
 #include <stdio.h>
 #include <string.h>
 static int fails = 0;

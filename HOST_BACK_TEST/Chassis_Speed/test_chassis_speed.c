@@ -40,7 +40,7 @@ static uint16_t Crc(const uint8_t *p)
   return crc;
 }
 
-#include "ChassisSpeed.c"
+#include "classic/ChassisSpeed.c"
 
 /** @brief 组装一次有效电脑命令并调用与正式串口路径相同的协议解析。 */
 static void SendCommand(SpeedTest *s, uint64_t now, bool ready, char op, uint32_t token)

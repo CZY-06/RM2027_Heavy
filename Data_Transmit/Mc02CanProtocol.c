@@ -1,4 +1,4 @@
-#include "Common/Mc02CanProtocol.h"
+#include "Mc02CanProtocol.h"
 #if defined(MC02_DUAL_BOARD) && (!defined(MC02_BOARD_ROLE) || ((MC02_BOARD_ROLE != 1) && (MC02_BOARD_ROLE != 2)))
 #error "MC02_DUAL_BOARD requires MC02_BOARD_ROLE=1 or 2"
 #endif

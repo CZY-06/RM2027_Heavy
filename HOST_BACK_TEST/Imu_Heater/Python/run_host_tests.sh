@@ -4,7 +4,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
-"${CC:-gcc}" -std=c11 -Wall -Wextra -Werror -I"$here/../../Extern/IMU" "$here/../../Extern/IMU/ImuHeater.c" "$here/test_imu_heater.c" -lm -o "$out/test_imu_heater"
+"${CC:-gcc}" -std=c11 -Wall -Wextra -Werror -I"$here/../../BaseLibrary" "$here/../../BaseLibrary/Temperature_Hold.c" "$here/test_imu_heater.c" -lm -o "$out/test_imu_heater"
 if [[ $# -eq 0 ]]; then
     if [[ -n "${RM_HOST_ARTIFACT_DIR:-}" ]]; then
         "$out/test_imu_heater" --trace "$RM_HOST_ARTIFACT_DIR/imu-heater.csv"

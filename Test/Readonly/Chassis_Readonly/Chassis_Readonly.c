@@ -5,7 +5,7 @@
 #include "HeavyBoard.h"
 #include "Board_Config.h"
 #include "Mc02CanBus.h"
-#include "Common/Mc02CanProtocol.h"
+#include "Mc02CanProtocol.h"
 #include "Uart1_Buffer.h"
 #include "HeavyWheel.h"
 #include <string.h>

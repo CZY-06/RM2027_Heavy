@@ -13,7 +13,7 @@
 void TwoBoardService_Init(void);
 
 /**
- * @brief 本板角色在主循环服务节拍中调用，一轮按发送完成、收包、超时、提交新帧的顺序执行。
+ * @brief 本板角色在板级任务服务节拍中调用，一轮按发送完成、收包、超时、提交新帧的顺序执行。
  * @param[in,out] link 本板可写协议实例，须已初始化。
  * @param[in] nowUs 本轮开始时的 DWT 微秒时标低 32 位。
  * @return 本轮接受的新帧数，不含重复帧和被拒帧。
@@ -21,7 +21,7 @@ void TwoBoardService_Init(void);
 int TwoBoardService_Poll(Link *link, uint32_t nowUs);
 
 /**
- * @brief 主循环读取通信服务累计计数，不清零。
+ * @brief 板级任务读取通信服务累计计数，不清零。
  * @param[out] out 至少五项 uint32_t，依次为提交成功、提交失败、发送完成、发送失败或超时、未知链路 ID。为空时跳过。
  */
 void TwoBoardService_ReadCounters(uint32_t out[5]);

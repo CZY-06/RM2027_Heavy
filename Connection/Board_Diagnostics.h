@@ -14,7 +14,7 @@
 void BoardDiagnostics_ReportStartup(uint8_t role);
 
 /**
- * @brief 主循环报告节拍调用，读取快照并排入一行 B1LINK 或 B2LINK 文本。
+ * @brief 板级任务报告节拍调用，读取快照并排入一行 B1LINK 或 B2LINK 文本。
  * @param[in] link 已初始化的本板只读实例，必须非空。
  */
 void BoardDiagnostics_ReportLink(const Link *link);

@@ -132,7 +132,7 @@ int TwoBoardService_Poll(Link *link, uint32_t nowUs)
 }
 
 
-/** @brief 提供主循环诊断计数快照，输出至少容纳五项。 */
+/** @brief 提供板级任务诊断计数快照，输出至少容纳五项。 */
 void TwoBoardService_ReadCounters(uint32_t out[5])
 {
   if (out == NULL)

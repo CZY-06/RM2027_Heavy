@@ -11,7 +11,7 @@ volatile Mc02CanStats g_mc02_can_stats;
 
 typedef struct {
     Mc02CanFrame q[MC02_CAN_RXQ_SIZE];
-    volatile uint16_t head, tail; /* ISR 推进 head 写入；主循环在临界区内推进 tail 读出。 */
+    volatile uint16_t head, tail; /* ISR 推进 head 写入；板级任务在临界区内推进 tail 读出。 */
 } Mc02RxQueue;
 
 static Mc02RxQueue rxq[3];
@@ -22,7 +22,7 @@ static uint8_t active_marker[3];
 static volatile bool inited;
 
 /* 64 位连续微秒时基：DWT CYCCNT@480MHz 32 位约 8.95 s 回绕，
- * 用软件累加扩展；所有访问在关中断区内完成，主循环/ISR 共用安全。 */
+ * 用软件累加扩展；所有访问在关中断区内完成，板级任务/ISR 共用安全。 */
 static uint32_t time_last_cyc;
 static uint32_t time_rem; /* 上次换算剩余的内核周期数，范围为 0 至 479。 */
 static uint64_t time_us_acc;
@@ -45,7 +45,7 @@ static uint64_t time_update_locked(void)
 }
 
 /**
- * @brief 保存 PRIMASK 后更新共享时基，恢复进入函数前的中断状态，避免 ISR 与主循环同时累加。
+ * @brief 保存 PRIMASK 后更新共享时基，恢复进入函数前的中断状态，避免 ISR 与板级任务同时累加。
  */
 uint64_t Mc02Can_TimeUs64(void)
 {
@@ -391,7 +391,7 @@ void Mc02Can_Abort(Mc02CanTxRequest *request)
 }
 
 /**
- * @brief 在主循环扫描全部三路，收取硬件发送结果并刷新错误状态。尚未初始化时跳过。
+ * @brief 在板级任务扫描全部三路，收取硬件发送结果并刷新错误状态。尚未初始化时跳过。
  */
 void Mc02Can_TxPoll(void)
 {
@@ -416,7 +416,7 @@ void Mc02Can_Poll(void)
 }
 
 /**
- * @brief 在临界区复制队首完整帧并推进读指针，避免 ISR 写入与主循环出队交错。
+ * @brief 在临界区复制队首完整帧并推进读指针，避免 ISR 写入与板级任务出队交错。
  */
 bool Mc02Can_TakeRxBus(uint8_t bus, Mc02CanFrame *out)
 {

@@ -1,6 +1,6 @@
 /** @file test_mecanum.c @brief 常态四轮解算、安装方向与输入边界回归。 */
 #include "HeavyWheel.h"
-#include <assert.h>
+#include "../Host_Trace/HostTrace.h"
 #include <float.h>
 #include <math.h>
 #include <stddef.h>
@@ -15,11 +15,11 @@ static void CheckBasis(ChassisVelocity_TypeDef input, const int wheelSigns[WHEEL
   const int motorSigns[] = {-1, 1, 1, -1};
   WheelSpeed_TypeDef wheels;
   float rotor[WHEEL_COUNT];
-  assert(MecanumWheel_Inverse(&HeavyWheel_Geometry, &input, &wheels));
-  assert(HeavyWheel_InverseRPM(&input, rotor));
+  HOST_ASSERT(MecanumWheel_Inverse(&HeavyWheel_Geometry, &input, &wheels));
+  HOST_ASSERT(HeavyWheel_InverseRPM(&input, rotor));
   for (unsigned i = 0; i < WHEEL_COUNT; ++i) {
-    assert(fabsf(wheels.Radps[i] - wheelSigns[i]) < 1e-5f);
-    assert(fabsf(rotor[i] - wheelSigns[i] * motorSigns[i] * 183.38f) < 0.02f);
+    HOST_ASSERT(fabsf(wheels.Radps[i] - wheelSigns[i]) < 1e-5f);
+    HOST_ASSERT(fabsf(rotor[i] - wheelSigns[i] * motorSigns[i] * 183.38f) < 0.02f);
   }
 }
 
@@ -28,43 +28,49 @@ static void CheckBasis(ChassisVelocity_TypeDef input, const int wheelSigns[WHEEL
  */
 int main(void)
 {
+  HOST_STEP("前进");
   CheckBasis((ChassisVelocity_TypeDef){0.075f,0,0}, (int[]){1,1,1,1});
+  HOST_STEP("左移");
   CheckBasis((ChassisVelocity_TypeDef){0,0.075f,0}, (int[]){1,-1,1,-1});
+  HOST_STEP("旋转");
   CheckBasis((ChassisVelocity_TypeDef){0,0,0.15625f}, (int[]){1,-1,-1,1});
+  HOST_STEP("零速");
   CheckBasis((ChassisVelocity_TypeDef){0,0,0}, (int[]){0,0,0,0});
 
+  HOST_STEP("混合运动正逆解往返");
   ChassisVelocity_TypeDef input = {.ForwardMps=-0.23f, .LeftMps=0.12f, .YawRadps=-0.15f};
   ChassisVelocity_TypeDef measured;
   float targets[WHEEL_COUNT];
   int16_t feedback[WHEEL_COUNT];
   WheelSpeed_TypeDef wheels;
-  assert(MecanumWheel_Inverse(&HeavyWheel_Geometry, &input, &wheels));
-  assert(MecanumWheel_Forward(&HeavyWheel_Geometry, &wheels, &measured));
-  assert(fabsf(input.ForwardMps-measured.ForwardMps)<1e-5f);
-  assert(fabsf(input.LeftMps-measured.LeftMps)<1e-5f);
-  assert(fabsf(input.YawRadps-measured.YawRadps)<1e-5f);
-  assert(HeavyWheel_InverseRPM(&input, targets));
+  HOST_ASSERT(MecanumWheel_Inverse(&HeavyWheel_Geometry, &input, &wheels));
+  HOST_ASSERT(MecanumWheel_Forward(&HeavyWheel_Geometry, &wheels, &measured));
+  HOST_ASSERT(fabsf(input.ForwardMps-measured.ForwardMps)<1e-5f);
+  HOST_ASSERT(fabsf(input.LeftMps-measured.LeftMps)<1e-5f);
+  HOST_ASSERT(fabsf(input.YawRadps-measured.YawRadps)<1e-5f);
+  HOST_ASSERT(HeavyWheel_InverseRPM(&input, targets));
   for (unsigned i=0; i<WHEEL_COUNT; ++i) feedback[i]=(int16_t)lroundf(targets[i]);
-  assert(HeavyWheel_ForwardRPM(feedback,&measured));
+  HOST_ASSERT(HeavyWheel_ForwardRPM(feedback,&measured));
   /* 模拟 C620 整数 rpm 反馈：取整误差最多半个 rpm，正解允许对应的速度误差。 */
-  assert(fabsf(measured.ForwardMps-input.ForwardMps)<0.00021f);
-  assert(fabsf(measured.LeftMps-input.LeftMps)<0.00021f);
-  assert(fabsf(measured.YawRadps-input.YawRadps)<0.00043f);
+  HOST_ASSERT(fabsf(measured.ForwardMps-input.ForwardMps)<0.00021f);
+  HOST_ASSERT(fabsf(measured.LeftMps-input.LeftMps)<0.00021f);
+  HOST_ASSERT(fabsf(measured.YawRadps-input.YawRadps)<0.00043f);
 
+  HOST_STEP("无效输入不覆盖旧结果");
   const float invalid[] = {NAN, INFINITY, FLT_MAX, FLT_MAX / 100.0f};
   for (unsigned j=0; j<sizeof invalid/sizeof invalid[0]; ++j) {
     float keep[] = {1,2,3,4};
     input.ForwardMps=invalid[j];
-    assert(!HeavyWheel_InverseRPM(&input,keep));
-    for (unsigned i=0; i<WHEEL_COUNT; ++i) assert(keep[i]==(float)(i+1));
+    HOST_ASSERT(!HeavyWheel_InverseRPM(&input,keep));
+    for (unsigned i=0; i<WHEEL_COUNT; ++i) HOST_ASSERT(keep[i]==(float)(i+1));
   }
   MecanumWheel_InitTypeDef invalidGeometry=HeavyWheel_Geometry;
   invalidGeometry.WheelRadiusM=0;
   measured=(ChassisVelocity_TypeDef){1,2,3};
-  assert(!MecanumWheel_Forward(&invalidGeometry,&wheels,&measured));
-  assert(!HeavyWheel_InverseRPM(NULL,targets));
-  assert(!HeavyWheel_ForwardRPM(NULL,&measured));
-  assert(measured.ForwardMps==1 && measured.LeftMps==2 && measured.YawRadps==3);
+  HOST_ASSERT(!MecanumWheel_Forward(&invalidGeometry,&wheels,&measured));
+  HOST_ASSERT(!HeavyWheel_InverseRPM(NULL,targets));
+  HOST_ASSERT(!HeavyWheel_ForwardRPM(NULL,&measured));
+  HOST_ASSERT(measured.ForwardMps==1 && measured.LeftMps==2 && measured.YawRadps==3);
   puts("ok heavy mecanum kinematics");
   return 0;
 }

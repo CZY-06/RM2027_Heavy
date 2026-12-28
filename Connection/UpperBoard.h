@@ -11,7 +11,7 @@
 void UpperBoard_Init(void);
 
 /**
- * @brief 在主循环的链路服务节拍中传入板2上装的状态与当前微秒时标，推进 CAN3 收发。
+ * @brief 在板级任务的链路服务节拍中传入板2上装的状态与当前微秒时标，推进 CAN3 收发。
  */
 void UpperBoard_Poll(void);
 

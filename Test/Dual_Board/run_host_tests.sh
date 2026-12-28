@@ -6,7 +6,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 COMPILER="${CC:-gcc}"
-"$COMPILER" -std=c11 -I"$ROOT/Connection" \
+"$COMPILER" -std=c11 -I"$ROOT/Connection" -I"$ROOT/RC_Control_Computation" \
     "$ROOT/Connection/Two_Board.c" "$HERE/test_link.c" -o "$OUT/link"
 "$OUT/link"
 for role in 1 2; do
@@ -16,8 +16,8 @@ for role in 1 2; do
 done
 for role in 1 2; do
     "$COMPILER" -std=c11 -Wall -Wextra -Werror \
-        -I"$HERE/host" -I"$ROOT/Data_Transmit" -I"$ROOT/Core/Inc" -I"$ROOT/Extern" \
-        -I"$ROOT/Connection" \
+        -I"$HERE/host" -I"$ROOT/Data_Transmit" -I"$ROOT/Test/Imu_Readonly/host" -I"$ROOT/Core/Inc" -I"$ROOT/Extern" \
+        -I"$ROOT/Connection" -I"$ROOT/RC_Control_Computation" \
         -DMC02_DUAL_BOARD=1 -DMC02_BOARD_ROLE="$role" \
         "$ROOT/Connection/HeavyBoard.c" \
         "$ROOT/Connection/LowerBoard.c" "$ROOT/Connection/UpperBoard.c" \

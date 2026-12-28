@@ -18,9 +18,9 @@
 #define CHASSIS_FRESH_US          100000U   /*!< 只读显示的样本有效期，µs，到达此年龄视为过期。 */
 #define CHASSIS_MAX_SKEW_US       10000U    /*!< 正解允许的四轮样本最大时间差，µs。 */
 #define CHASSIS_REPORT_US         100000U   /*!< USART1 输出一组诊断的最小间隔，µs。 */
-#define CHASSIS_DRAIN_LIMIT       64U       /*!< 每轮主循环最多处理的 CAN1 帧数，帧。 */
+#define CHASSIS_DRAIN_LIMIT       64U       /*!< 每次轮询最多处理的 CAN1 帧数，帧。 */
 
-/** @brief 主循环维护的单轮最近一次反馈，物理轮位由数组下标确定。 */
+/** @brief 板级任务维护的单轮最近一次反馈，物理轮位由数组下标确定。 */
 typedef struct
 {
   Mc02C620Feedback feedback;  /*!< C620 原始角度、电流、转子 rpm 与温度。 */
@@ -132,7 +132,7 @@ HAL_StatusTypeDef HeavyBoard_Init(FDCAN_HandleTypeDef *can1, FDCAN_HandleTypeDef
   return HAL_OK;
 }
 
-/** @brief 主循环持续服务 CAN1 接收与 USART1 发送，报告节拍独立于反馈频率。 */
+/** @brief 板级任务持续服务 CAN1 接收与 USART1 发送，报告节拍独立于反馈频率。 */
 void HeavyBoard_Poll(void)
 {
   if (!initialized) return;

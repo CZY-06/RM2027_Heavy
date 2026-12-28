@@ -145,7 +145,7 @@ void link_commit_tx(Link *l, uint8_t seq, uint32_t now_us);
  */
 void link_abort_tx(Link *l);
 /**
- * @brief 主循环解析从 CAN3 软件队列取出的对端帧并更新接收状态。
+ * @brief 板级任务解析从 CAN3 软件队列取出的对端帧并更新接收状态。
  * @param[in,out] l 接收方的协议实例。
  * @param[in] id 帧头中的标准 CAN ID。
  * @param[in] data 已收到的协议载荷，合法帧为八字节。

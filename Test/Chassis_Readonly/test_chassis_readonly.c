@@ -2,7 +2,7 @@
 #include "HeavyBoard.h"
 #include "Mc02CanBus.h"
 #include "Uart1_Buffer.h"
-#include <assert.h>
+#include "../Host_Trace/HostTrace.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,7 +24,7 @@ void Mc02Can_Poll(void) {}
 /** @brief 仅允许消费板1 CAN1，按插入顺序弹出模拟帧。 */
 bool Mc02Can_TakeRxBus(uint8_t bus, Mc02CanFrame *frame)
 {
-  assert(bus == 1 && frame);
+  HOST_ASSERT(bus == 1 && frame);
   if (tail == head) return false;
   *frame = queue[tail++ % 8];
   return true;
@@ -41,13 +41,13 @@ void Uart1Buffer_Printf(const char *format, ...)
   va_start(args, format);
   int length = vsnprintf(output + used, sizeof output - used, format, args);
   va_end(args);
-  assert(length >= 0 && (size_t)length < sizeof output - used);
+  HOST_ASSERT(length >= 0 && (size_t)length < sizeof output - used);
 }
 
 /** @brief 模拟一帧 C620，角度、电流和温度使用固定值，转子 rpm 按大端写入。 */
 static void Feed(unsigned id, int16_t rpm, uint64_t stamp, unsigned dlc)
 {
-  assert(head - tail < 8);
+  HOST_ASSERT(head - tail < 8);
   Mc02CanFrame frame = {.bus=1, .id=id, .dlc=dlc, .rx_us=stamp,
     .data={0x12, 0x34, (uint8_t)((uint16_t)rpm >> 8), (uint8_t)rpm, 0xff, 0xf6, 30, 0}};
   queue[head++ % 8] = frame;
@@ -65,30 +65,36 @@ static void ReportAt(uint64_t t)
 int main(void)
 {
   FDCAN_HandleTypeDef a={1}, b={2}, c={3};
-  assert(HeavyBoard_Init(&a,&b,&c) == HAL_OK);
-  assert(strstr(output,"CHASSIS_RO,board=1"));
+  HOST_ASSERT(HeavyBoard_Init(&a,&b,&c) == HAL_OK);
+  HOST_ASSERT(strstr(output,"CHASSIS_RO,board=1"));
+  HOST_STEP("无反馈");
   ReportAt(100000);
-  assert(strstr(output,"WHEEL,RF,id=1,state=missing"));
-  assert(strstr(output,"fresh=0x0,valid=0"));
+  HOST_ASSERT(strstr(output,"WHEEL,RF,id=1,state=missing"));
+  HOST_ASSERT(strstr(output,"fresh=0x0,valid=0"));
+  HOST_STEP("缺轮与错误帧");
   Feed(0x201,-183,200000,8); Feed(0x202,183,200000,8); Feed(0x203,183,200000,8);
   Feed(0x204,-183,200000,4); Feed(0x205,-183,200000,8);
   ReportAt(200000);
-  assert(strstr(output,"fresh=0x7,valid=0"));
-  assert(strstr(output,"WHEEL,RR,id=4,state=missing"));
+  HOST_ASSERT(strstr(output,"fresh=0x7,valid=0"));
+  HOST_ASSERT(strstr(output,"WHEEL,RR,id=4,state=missing"));
   for (unsigned i=0;i<4;i++) Feed(0x201+i,(i==0||i==3)?-183:183,300000-i*1000,8);
   Feed(0x201,12345,299999,8); /* 倒退时标不得覆盖刚收到的右前样本。 */
+  HOST_STEP("有效轮速与车速解算");
   ReportAt(300000);
-  assert(strstr(output,"WHEEL,RF,id=1,state=fresh,age_ms=0,n=2,angle=4660,rpm=-183,current=-10,temp=30"));
-  assert(strstr(output,"fresh=0xF,valid=1,vx_mps=0.0748"));
+  HOST_ASSERT(strstr(output,"WHEEL,RF,id=1,state=fresh,age_ms=0,n=2,angle=4660,rpm=-183,current=-10,temp=30"));
+  HOST_ASSERT(strstr(output,"fresh=0xF,valid=1,vx_mps=0.0748"));
+  HOST_STEP("反馈过期");
   ReportAt(400000);
-  assert(strstr(output,"state=stale,age_ms=100"));
-  assert(strstr(output,"fresh=0x0,valid=0") && !strstr(output,"vx_mps"));
+  HOST_ASSERT(strstr(output,"state=stale,age_ms=100"));
+  HOST_ASSERT(strstr(output,"fresh=0x0,valid=0") && !strstr(output,"vx_mps"));
   for (unsigned i=0;i<4;i++) Feed(0x201+i,0,i==3?480000:500000,8);
+  HOST_STEP("四轮样本时间不一致");
   ReportAt(500000);
-  assert(strstr(output,"valid=0,reason=skew,skew_us=20000"));
+  HOST_ASSERT(strstr(output,"valid=0,reason=skew,skew_us=20000"));
   for (unsigned i=0;i<4;i++) Feed(0x201+i,0,i==3?590000:600000,8);
+  HOST_STEP("静止反馈恢复");
   ReportAt(600000);
-  assert(strstr(output,"fresh=0xF,valid=1,vx_mps=0.0000"));
+  HOST_ASSERT(strstr(output,"fresh=0xF,valid=1,vx_mps=0.0000"));
   puts("ok chassis readonly feedback, freshness, skew and kinematics");
   return 0;
 }

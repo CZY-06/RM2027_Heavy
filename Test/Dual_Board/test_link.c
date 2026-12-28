@@ -1,8 +1,9 @@
+#include "../Host_Trace/HostTrace.h"
 #include "Two_Board.h"
 #include <stdio.h>
 #include <string.h>
 static int fails = 0;
-#define CHECK(c) do { if (!(c)) { printf("FAIL %d %s\n", __LINE__, #c); fails++; } } while (0)  /*!< 检查测试条件 c，失败时打印行号并累计失败次数。 */
+#define CHECK(c) HOST_CHECK(c, fails)  /*!< 检查一次并累计失败，保留后续诊断。 */
 static uint32_t T;
 /**
  * @brief 模拟一次生成帧和成功发送，可保存帧副本或跳过对端接收，以构造单向丢包测试。
@@ -33,10 +34,12 @@ int main(void)
 {
     Link b1, b2; uint16_t id; uint8_t d[8]; T = 1000000u;
     link_init(&b1, BOARD1, T); link_init(&b2, BOARD2, T);
+    HOST_STEP("双板握手与状态查询");
     /* 基本 handshake 与许可 */
     handshake(&b1, &b2, &T);
     CHECK(b1.peer_online && b1.session_valid && b1.echo_ok && b2.session_valid);
     CHECK(b1.rx_fault == 0 && link_can_act(&b1, REQ_STATUS, ST_ONLINE));
+    HOST_STEP("状态故障与请求确认");
     /* Case 5a: 状态故障帧可诊断但否决动作; 正常请求确认流程 */
     link_set_board2_local(&b2, ST_FRICTION_VALID|ST_UPPER_VALID|ST_DIAL_READY, 0, 0);
     link_set_board1_request(&b1, REQ_DIAL_PERMIT);
@@ -67,6 +70,7 @@ int main(void)
     CHECK((d[3] & ST_LOCAL_FAULT) && d[4] == 5);
     link_set_board2_local(&b2, ST_FRICTION_VALID|ST_UPPER_VALID|ST_DIAL_READY, 0, 0);
 
+    HOST_STEP("固定回显与超时");
     /* Case 3: 固定回显不续双向期限 */
     Link c1, c2; uint32_t U = 2000000u;
     link_init(&c1, BOARD1, U); link_init(&c2, BOARD2, U);
@@ -91,6 +95,7 @@ int main(void)
     }
     CHECK(!c1.session_valid && !link_can_act(&c1, REQ_STATUS, ST_ONLINE));
 
+    HOST_STEP("断线恢复与拒绝旧帧");
     /* Case 1/2: 超时恢复与旧 echo 不建立会话 */
     Link e1, e2; uint32_t V = 3000000u;
     link_init(&e1, BOARD1, V); link_init(&e2, BOARD2, V);
@@ -122,6 +127,7 @@ int main(void)
     CHECK(link_rx(&r1, oid, old, 8, old_t, W + 1000u) == -1);
     CHECK(!r1.peer_online && r1.resync_pending && r1.rx_timeout_seq != 0); /* 失败不改恢复状态 */
 
+    HOST_STEP("对端重启");
     /* Case 4: 对端重启 seq10->1 立即撤销旧许可并清动作请求 */
     Link p1, p2; uint32_t X = 5000000u;
     link_init(&p1, BOARD1, X); link_init(&p2, BOARD2, X);
@@ -144,6 +150,7 @@ int main(void)
     CHECK(link_rx(&p1, LINK_ID_B2_TO_B1, reboot0, 8, p1.resync_since_us, p1.resync_since_us) == -1);
     CHECK(!p1.session_valid && (p1.req_flags & REQ_DIAL_PERMIT) == 0u);
 
+    HOST_STEP("序号回绕");
     /* Case 6: 255->1 回绕及双方各 >255 次发送 */
     Link w1, w2; uint32_t Y = 6000000u;
     link_init(&w1, BOARD1, Y); link_init(&w2, BOARD2, Y);
@@ -173,6 +180,7 @@ int main(void)
     Z += LINK_PERIOD_US;
     link_poll_tx(&z2, Z, &id, st2); CHECK(st2[2] == 1u); link_commit_tx(&z2, st2[2], Z);
     CHECK(link_rx(&z1, id, st2, 8, Z, Z) == 1); /* 255->1 必须接受 */
+    HOST_STEP("双向丢帧与重同步");
     /* --- CODEX-029C #1: 双向丢 100 周期后通过 startup 声明重同步 --- */
     Link d1, d2; uint32_t D = 8000000u;
     link_init(&d1, BOARD1, D); link_init(&d2, BOARD2, D);
@@ -206,6 +214,7 @@ int main(void)
     CHECK(recov == 1);
     CHECK((d1.req_flags & REQ_DIAL_PERMIT) == 0u);
 
+    HOST_STEP("重启后的握手");
     /* --- #2: 对端重启由 startup 标志立即撤销旧许可（即使序号跳变不显著） --- */
     Link q1, q2; uint32_t Q = 9000000u;
     link_init(&q1, BOARD1, Q); link_init(&q2, BOARD2, Q);
@@ -239,6 +248,7 @@ int main(void)
     CHECK(!link_can_act(&q1, REQ_DIAL_PERMIT, ST_DIAL_READY));
     CHECK((q1.req_flags & REQ_DIAL_PERMIT) == 0u);
 
+    HOST_STEP("故障与准备位丢失");
     /* --- #3: 故障 / 已确认准备位丢失撤销旧动作请求和确认 --- */
     Link f1, f2; uint32_t F = 10000000u;
     link_init(&f1, BOARD1, F); link_init(&f2, BOARD2, F);
@@ -280,6 +290,7 @@ int main(void)
     }
     CHECK(!link_can_act(&f1, REQ_DIAL_PERMIT, ST_DIAL_READY));
 
+    HOST_STEP("发送失败与序号复用");
     /* --- #4: 未实际成功完成的发送不进入回显历史；abort可重用序号 --- */
     Link g; uint32_t G = 11000000u;
     link_init(&g, BOARD1, G);
@@ -293,6 +304,7 @@ int main(void)
     link_commit_tx(&g, d[2], G);
     CHECK(g.tx_frames == 1u && g.tx_last_seq == 1u);
 
+    HOST_STEP("查询帧与新请求分离");
     /* --- #5: 新请求开始前已生成的查询帧不能作为请求起点 --- */
     Link h1, h2; uint32_t H = 12000000u;
     link_init(&h1, BOARD1, H); link_init(&h2, BOARD2, H);
@@ -322,6 +334,7 @@ int main(void)
     CHECK(link_rx(&h1, id, d, 8, H, H) == 1);
     CHECK(h1.req_confirmed && link_can_act(&h1, REQ_DIAL_PERMIT, ST_DIAL_READY));
 
+    HOST_STEP("初次确认时故障");
     /* --- #6: 初次确认期间的故障撤销请求，清故障后须重新申请 --- */
     Link j1, j2; uint32_t J = 13000000u;
     link_init(&j1, BOARD1, J); link_init(&j2, BOARD2, J);

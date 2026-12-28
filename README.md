@@ -1,8 +1,10 @@
 # RM2027_Heavy
 
-RoboMaster 2027 重装机器人双 DM-MC02 工程。板1负责底盘，板2负责 Pitch 与上装，三路经典 CAN 使用 1 Mbit/s，两板 CAN3 直连。当前运行内容为 CAN3 链路和 USART1 诊断，电机运动输出关闭。
+RoboMaster 2027 重装机器人双 DM-MC02 工程。板1负责底盘，板2负责 Pitch 与上装，三路经典 CAN 使用 1 Mbit/s，两板 CAN3 直连。FreeRTOS 的 `defaultTask` 已接管板级轮询，USART1 使用中断发送诊断。正式双板固件保持电机运动与加热 PWM 关闭。板1独立点动专项已实车起步。
 
-**快速入口**　[当前工程进度](当前工程进度情况.md) · [工程结构与数据流](V1整车工程结构、数据流与维护指南.md) · [双板通信模块](Connection/双MC02板间通信结构、接口与实现说明.md) · [CubeIDE 维护](STM32CubeIDE自动生成目录与维护说明.md) · [构建与烧录](Flashing_Methods/双MC02构建与烧录说明.md)
+**[双 MC02 参数配置手册](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md)**　[时钟与时基](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md#base) · [CAN](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md#can) · [串口与 DMA](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md#uart) · [IMU 与加热](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md#imu) · [FreeRTOS](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md#rtos) · [NVIC](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md#nvic)
+
+**快速入口**　[当前状态与下一步](当前工程进度情况.md#handoff) · [工程问题记录](工程问题记录.md) · [工程结构与数据流](V1整车工程结构、数据流与维护指南.md) · [双板通信模块](Connection/双MC02板间通信结构、接口与实现说明.md) · [CubeIDE 维护](STM32CubeIDE自动生成目录与维护说明.md) · [构建与烧录](Flashing_Methods/双MC02构建与烧录说明.md)
 
 ## 工程结构
 
@@ -12,17 +14,25 @@ RoboMaster 2027 重装机器人双 DM-MC02 工程。板1负责底盘，板2负�
 RM2027_Heavy/
 ├── Core/                         CubeIDE 生成的外设、启动和 main
 ├── Drivers/                      STM32H7 HAL 与 CMSIS
-├── Data_Transmit/                三路 FDCAN 收发与 USART1 环形发送
+├── Middlewares/                  FreeRTOS 内核和 CMSIS_V2 接口
+├── Parameter_Config/             CubeIDE 配置步骤、参数与生成检查
+├── Data_Transmit/                三路 FDCAN 收发、USART1 发送和 UART5 接收
+├── RC_Control_Computation/       板1遥控解码、状态与超时保护
 ├── Wheel_kinematics/             重装四麦轮正逆解与转子 rpm 换算
+├── Extern/IMU/                   板1 BMI088 身份、测温与恒温保护
 ├── Extern/Common/                设备帧路由与编解码
 ├── Connection/                  双板入口、协议、CAN3 服务、配置与诊断
 ├── Flashing_Methods/             构建产物、板角色与烧录边界说明
-├── Connection_area/             原始交接材料
+├── Communication/             原始交接材料
+├── Test/Remote_Control/          UART5 接收与遥控解码主机回归
+├── Test/RTOS/                    板级任务与故障处理主机回归
+├── Test/Can_Bus/                 三路 CAN 驱动与 CAN3 会话主机回归
+├── Test/Chassis_Speed/           板1四轮速度环与 DAP 电脑点动专项
 ├── Test/Dual_Board/              协议、路由和板级主机回归
 ├── trash_can/                    已确认完成的专项测试归档，当前为空
 ├── boards/                       PlatformIO MC02 板卡定义
 ├── scripts/                      构建与检查脚本
-├── RM2027_Heavy.ioc              三路 FDCAN、双串口与 DMA 配置
+├── RM2027_Heavy.ioc              外设、时基与 FreeRTOS 配置
 └── platformio.ini               板1、板2同源构建环境
 ```
 
@@ -32,15 +42,22 @@ RM2027_Heavy/
 
 | 修改内容 | 源码和说明 |
 | --- | --- |
+| FreeRTOS 板级任务 | [freertos.c](Core/Src/freertos.c) · [调试变量与故障码](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md#runtime) · [任务主机回归](Test/RTOS/FreeRTOS板级任务与异常处理主机回归说明.md) |
 | 初始化与板角色 | [HeavyBoard.c](Connection/HeavyBoard.c)、[Board_Config.h](Connection/Board_Config.h)、[接口说明](Connection/双MC02板间通信结构、接口与实现说明.md#统一初始化与调度) |
-| CAN 接收与发送 | [Mc02CanBus.c](Data_Transmit/Mc02CanBus.c)、[通信接口](Data_Transmit/三路CAN收发与USART1串口发送结构、接口与实现说明.md) |
+| 板1遥控输入 | [ET08 解码与串口字段](RC_Control_Computation/遥控器接收与解码结构、接口与实现说明.md) · [UART5 接收驱动](Data_Transmit/Uart5_Receive.c) · [遥控主机回归](Test/Remote_Control/遥控接收与失控保护主机回归说明.md) |
+| CAN 与串口收发 | [Mc02CanBus.c](Data_Transmit/Mc02CanBus.c)、[通信接口](Data_Transmit/三路CAN收发、USART1发送与UART5接收结构、接口与实现说明.md) |
 | 四麦轮解算 | [重装四麦轮运动解算说明](Wheel_kinematics/重装四麦轮运动解算结构、接口与实现说明.md) |
 | 电机帧路由与编解码 | [Mc02CanProtocol.c](Extern/Common/Mc02CanProtocol.c) |
 | CAN3 会话与许可 | [Two_Board.c](Connection/Two_Board.c)、[协议说明](Connection/双MC02板间通信结构、接口与实现说明.md#接收超时与状态读取) |
-| CAN3 主循环服务 | [Two_Board_Service.c](Connection/Two_Board_Service.c) |
+| CAN3 板级任务服务 | [Two_Board_Service.c](Connection/Two_Board_Service.c) |
 | 串口诊断字段 | [Board_Diagnostics.c](Connection/Board_Diagnostics.c)、[字段说明](Connection/双MC02板间通信结构、接口与实现说明.md#串口诊断实现) |
 | 板1四麦轮台架联检 | [只读反馈、串口字段与轮向验收](Test/Chassis_Readonly/板1四麦轮只读联检结构、接口与实现说明.md)，环境 `mc02_chassis_readonly` |
-| 回归测试 | [专项测试指南](Test/模块测试编译与接手说明.md) |
+| 板1四轮速度环 | [电脑点动与实车验收流程](Test/Chassis_Speed/板1四麦轮速度闭环与电脑点动测试说明.md)，环境 `mc02_chassis_speed`，仅此专项开启 USART1 接收 |
+| 板1正式 IMU | [身份、温度、恒温计算与串口判读](Extern/IMU/板1BMI088测温与恒温控制结构、接口与实现说明.md)，默认只计算，实际加热开关在 [Board_Config.h](Connection/Board_Config.h) |
+| 板1 IMU 温度联检 | [BMI088 身份与温度只读联检](Test/Imu_Readonly/板1BMI088身份与温度只读联检.md)，环境 `mc02_imu_readonly`，加热保持关闭 |
+| 板1 IMU 恒温仿真 | [温控算法与保护测试](Test/Imu_Heater/板1IMU恒温控制与保护仿真.md)，仅在电脑上运行 |
+| CAN 收发与恢复 | [三路 CAN 主机回归与回放说明](Test/Can_Bus/三路CAN收发与板间链路主机回归说明.md)，覆盖板1和板2 |
+| 回归测试 | `python3 scripts/host_regression.py` 查看执行过程，[专项测试指南](Test/模块测试编译与接手说明.md) · [刷新网站回归图表](Test/模块测试编译与接手说明.md#刷新网站回归图表) |
 
 ## 板卡与总线
 
@@ -49,7 +66,7 @@ RM2027_Heavy/
 | 板1，底盘 | 四麦轮 M3508，ID1–4 | 达妙履带与后腿，ID1–4，拨盘 ID5 预留 | 接板2 CAN3 |
 | 板2，上装 | 双摩擦轮，左 ID1、右 ID2 | 三龙门架、Pitch、自锁 | 接板1 CAN3 |
 
-板2设备口仍须实接核对，Pitch 型号和协议模式尚未实测确认。配置与历史试验背景见 [原始交接](Connection_area/重装交接1225.md)。
+板2设备口仍须实接核对，Pitch 型号和协议模式尚未实测确认。配置与历史试验背景见 [原始交接](Communication/重装交接1225.md)。
 
 ## 构建
 
@@ -68,7 +85,7 @@ bash scripts/build_cubeide.sh
 
 沿用现有板角色映射。选择 CubeIDE 配置时同时确认板角色，Debug 与 Release 在本项目中分别对应不同板卡。
 
-日常构建由 PlatformIO 解析 `platformio/ststm32`。本机默认选用 ST STM32 20.1.0 和 ARM GCC 7.2.1。运行下面的命令会先执行主机回归，再构建板1与板2。
+日常构建由 PlatformIO 解析 `platformio/ststm32`。本机默认选用 ST STM32 20.1.0 和 ARM GCC 7.2.1。运行下面的命令会先执行主机回归，再构建板1、板2、四轮只读、四轮速度点动和 IMU 只读专项。
 
 ```bash
 bash scripts/check.sh
@@ -76,8 +93,9 @@ bash scripts/check.sh
 
 ## 当前边界
 
-- 三路外设由 CubeMX 初始化，应用只在 `main.c` 的 `USER CODE` 区绑定和轮询。
-- UART5 SBUS 已初始化为 PD2 接收、100000、9B/Even/2，但尚未启动 DMA 接收或接入遥控解码。
+- 2026-12-27 完成 FreeRTOS 接入。主机回归和六份固件构建通过，RTOS 版本尚未上板。先检查任务计数、栈和堆余量，再测双板握手及串口输出。
+- 板1独立专项 `mc02_chassis_speed` 当前源码为 `SPEED5`。速度目标 0.850 m/s（约 2078 转子 rpm），起步斜坡 0.50 m/s²，前馈 450 raw、起步助力 350 raw，每轮电流上限 7500 raw（约 9.16 A），专项超速门槛 2150 rpm。参数边界与调节流程见[底盘速度与起步参数调整指南](Test/Chassis_Speed/底盘速度与起步参数调整指南.md)。W/S 前后、A/D 平移、Q/E 原地旋转均按住持续驱动、松键受控制动，一个平移方向可与一个旋转方向组合。方向键在双向通信与板端就绪后自动解锁。虚拟功率固定 24 W 且缩放为 1，现场曾确认旧版车身起步，SPEED5 尚待烧录和实测。实际功率和位移未测，见[板1速度点动说明](Test/Chassis_Speed/板1四麦轮速度闭环与电脑点动测试说明.md)。
+- 板1正式固件已接入 ET08 + RF206S 的 UART5 接收和标准 SBUS 解码。当前 PD2、100000、8E2、Circular DMA。USART1 每 500 ms 打印 `RC`，满 200 ms 无好帧即离线。实际极性、通道与失控行为待实测。
 - CAN1、CAN2 帧过滤与入队保留，逐轴只读采集和显示尚未完成。
-- 两板仅发送 CAN3 心跳。板2准备位保持零，板1不发动作许可申请。
-- 单 DAP 升级尚未实现。未烧录、未做双板或整车实测。
+- 正式固件仅交换 CAN3 心跳。板2准备位保持零，板1不发动作许可申请。
+- 单 DAP 升级尚未实现。此前四轮静态反馈的实板日志来自接入 RTOS 前的只读专项。

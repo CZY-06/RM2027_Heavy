@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 /* 三路 CAN 由本模块统一管理，角色与设备路由见 Mc02CanProtocol.h。
- * ISR 记录 DWT 到达时标并按总线入队，应用只在主循环消费队列。
+ * ISR 记录 DWT 到达时标并按总线入队，应用只在板级任务消费队列。
  * TX 使用 Event FIFO 的 MessageMarker 判定真实完成，入队不等于 TXOK。
  * 本轮保留既有 Mc02Can_* 接口和统计字段，便于历史日志与专项对照。
  */
@@ -85,7 +85,7 @@ extern volatile Mc02CanStats g_mc02_can_stats;
 HAL_StatusTypeDef Mc02Can_Init(FDCAN_HandleTypeDef *can1, FDCAN_HandleTypeDef *can2,
                                FDCAN_HandleTypeDef *can3);
 /**
- * @brief 主循环维护微秒时基，检查各路发送完成与总线错误。未完成初始化时直接返回。
+ * @brief 板级任务维护微秒时基，检查各路发送完成与总线错误。未完成初始化时直接返回。
  */
 void Mc02Can_Poll(void);
 /**
@@ -95,14 +95,14 @@ void Mc02Can_Poll(void);
  */
 bool Mc02Can_TakeRx(Mc02CanFrame *out);
 /**
- * @brief 主循环从指定总线的软件队列取出最早入队的一帧。
+ * @brief 板级任务从指定总线的软件队列取出最早入队的一帧。
  * @param[in] bus 物理总线号 1 至 3。
  * @param[out] out 可写帧对象，只有成功时才被覆盖。
  * @return 成功为 true。队列空、总线号无效或输出为空时为 false。
  */
 bool Mc02Can_TakeRxBus(uint8_t bus, Mc02CanFrame *out);
 /**
- * @brief 向指定总线的硬件 FIFO 提交一笔发送，由主循环继续轮询完成结果。
+ * @brief 向指定总线的硬件 FIFO 提交一笔发送，由板级任务继续轮询完成结果。
  * @param[in] bus 物理总线号 1 至 3，每路同时跟踪一笔请求。
  * @param[in] id 经典 CAN 标准帧 ID，需通过本板角色和端口的发送校验。
  * @param[in] dlc 有效载荷长度，0 至 8 字节，并须满足对应帧要求。
@@ -122,7 +122,7 @@ HAL_StatusTypeDef Mc02Can_SendRequest(uint8_t bus, uint16_t id, uint8_t dlc,
  */
 bool Mc02Can_Send(uint8_t bus, uint16_t id, uint8_t dlc, const uint8_t data[8]);
 /**
- * @brief 主循环读取三路 TX Event，按标记回写请求，处理发送超时及总线错误。
+ * @brief 板级任务读取三路 TX Event，按标记回写请求，处理发送超时及总线错误。
  */
 void Mc02Can_TxPoll(void);
 /**
@@ -131,7 +131,7 @@ void Mc02Can_TxPoll(void);
  */
 void Mc02Can_Abort(Mc02CanTxRequest *request);
 /**
- * @brief 读取初始化 DWT 后的软件累计微秒时标，主循环与中断共享。
+ * @brief 读取初始化 DWT 后的软件累计微秒时标，板级任务与中断共享。
  * @return 64 位时间，µs。两次更新间隔须短于一次硬件计数器回绕。
  */
 uint64_t Mc02Can_TimeUs64(void);

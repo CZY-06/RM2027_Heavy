@@ -22,4 +22,11 @@
 #define BOARD_CONTROL_PERIOD_US 1000U     /*!< 板级服务最小间隔，us。 */
 #define BOARD_REPORT_PERIOD_US 500000U    /*!< 串口摘要最小间隔，us。 */
 
+#ifndef IMU_HEATER_ENABLE
+#define IMU_HEATER_ENABLE 0U             /*!< 板1正式镜像实际加热开关，0 只计算，1 允许 TIM3_CH4 输出。 */
+#endif
+#if IMU_HEATER_ENABLE != 0U && IMU_HEATER_ENABLE != 1U
+#error "IMU_HEATER_ENABLE must be 0 or 1"
+#endif
+
 #endif /* BOARD_CONFIG_H */

@@ -221,7 +221,7 @@ def main():
               "保留读取旧版 SPEED2 的能力")
         check(stalled.fault[:3] == (4, -330, -3) and "右后 4" in stalled.fault_text(),
               "停机快照定位到右后轮，保留清零前的目标和反馈")
-        check(stalled.wheels[3] == (0, 0, 0, 0, 18) and stalled.fault[3] == -2850
+        check(stalled.wheels[3] == (0, 0, 0, 0, 18) and stalled.fault[3] == -7200
               and stalled.fault[4:] == (-487, 18), "实时数据、最近计算指令和反馈电流互相独立")
         for reason in (b"continuity", b"overcurrent"):
             check(panel.Sample.parse(first.replace(b"stall", reason)).fault == stalled.fault,

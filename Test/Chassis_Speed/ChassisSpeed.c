@@ -38,7 +38,7 @@
 #define SETTLE_US       150000U  /*!< 停车时四轮连续停稳时间，µs。 */
 #define SETTLE_RPM      (0.05f * (3591.0f / 187.0f) * 9.549296586f) /*!< 轮轴 0.05 rad/s 对应的转子 rpm。 */
 #define TARGET_MPS      0.850f   /*!< 接近参考轮缘上限的普通档点动速度目标，m/s，约 2078 转子 rpm。 */
-#define ACCEL_MPS2      0.50f    /*!< 直行给定起步加速度，m/s²，约 1 s 到达目标。 */
+#define ACCEL_MPS2      0.50f    /*!< 直行给定起步加速度，m/s²，约 1.70 s 到达目标。 */
 #define STALL_RATIO     0.95f    /*!< 输出达到限流的此比例才累计低速时间。 */
 #define RPM_ALPHA       0.15f    /*!< 每帧新转速在反馈低通中的权重。 */
 #define DEAD_IN_RPM     2.0f     /*!< 目标和误差同时小于此绝对值进入死区，转子 rpm。 */

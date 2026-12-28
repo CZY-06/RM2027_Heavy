@@ -474,8 +474,8 @@ static void TestWheelLimits(void)
   Ready(&s, 3000000U);
   Calculate(&s, 3000000U);
   HOST_ASSERT(s.state == 'F' && s.fresh == 15);
-  HOST_ASSERT(lroundf(s.target[0]) == -489 && lroundf(s.target[1]) == 245);
-  HOST_ASSERT(lroundf(s.target[2]) == 245 && lroundf(s.target[3]) == -489);
+  HOST_ASSERT(lroundf(s.target[0]) == -2078 && lroundf(s.target[1]) == 1039);
+  HOST_ASSERT(lroundf(s.target[2]) == 1039 && lroundf(s.target[3]) == -2078);
   HOST_STEP("起步前同组时差最多 4 ms，运动中改按单轮 30 ms 检查");
   SpeedTest armed = s;
   armed.state = 'A';
@@ -552,7 +552,7 @@ static void TestWalk(void)
   HOST_STEP("松键按 1 m/s² 减速，制动只反向且不超过 750 raw，四轮停稳 150 ms 后清零");
   for (int sign = -1; sign <= 1; sign += 2)
   {
-    s = (SpeedTest){.state=sign > 0 ? 'F' : 'B', .start=1000000U, .lastStep=2999000U, .lastCommand=3000000U};
+    s = (SpeedTest){.state=sign > 0 ? 'F' : 'B', .start=2600000U, .lastStep=2999000U, .lastCommand=3000000U};
     Calculate(&s, 3000000U);
     SendCommand(&s, 3000000U, false, 'R', 0);
     HOST_ASSERT(s.state == 'D');

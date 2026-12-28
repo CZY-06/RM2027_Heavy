@@ -157,4 +157,4 @@ flowchart TD
 
 **`Uart1Buffer_ReadByte`** 只在 `UART1_RX_ENABLE=1` 时存在。USART1 中断读取 RDR 后将字节写入 64 字节单生产者/单消费者环。板级任务每轮最多读 64 字节，并在 `ChassisSpeed.c` 中完成 8 字节命令拼接、CRC16 和报告序号检查。若 USART 硬件报告 ORE、FE、NE，或软件接收环满，接口先返回 `-2` 并丢弃积压字节，速度专项随即锁定，避免把故障前后的数据拼成运动指令。
 
-该接收宏仅加入 `mc02_chassis_speed` 的 PlatformIO 编译选项。常规正式双板和只读镜像保留 USART1 发送路径，不编译接收函数，也不改变 CubeMX 的 USART1 引脚与波特率配置。专项操作步骤见[板1四麦轮速度闭环与电脑点动说明](../Test/Chassis_Speed/板1四麦轮速度闭环与电脑点动测试说明.md)。
+该接收宏仅加入 `mc02_chassis_speed` 的 PlatformIO 编译选项。常规正式双板和只读镜像保留 USART1 发送路径，不编译接收函数，也不改变 CubeMX 的 USART1 引脚与波特率配置。专项操作步骤见[板1四麦轮速度闭环与电脑点动说明](../Test/Chassis_Speed/板1四麦轮速度闭环与电脑持续驱动说明.md)。

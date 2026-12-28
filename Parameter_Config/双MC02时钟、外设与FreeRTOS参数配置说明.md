@@ -256,12 +256,12 @@ PWM 频率为 `240 MHz ÷ (23 + 1) ÷ (9999 + 1) = 1000 Hz`。一个周期有 10
 | [USART1 软件发送](../Data_Transmit/Uart1_Buffer.c) | 环形缓冲 4096 字节，单条格式化临时缓冲 512 字节 | 单条最多 511 字节，板级任务启用 TXE 中断，USART1 中断逐字节发送 |
 | [四轮几何](../Wheel_kinematics/HeavyWheel.c) | 半径 0.075 m，轴距 0.410 m，轮距 0.550 m，减速比 3591/187 | 常态模型，车头为 x 正向，左为 y 正向，逆时针为正 |
 | [四轮只读](../Test/Chassis_Readonly/Chassis_Readonly.c) | 每次轮询最多取 64 帧，样本年龄达到 100 ms 失效，四轮时差最大 10 ms，报告最小间隔 100 ms | 板1 CAN1，已见静态实板反馈 |
-| [四轮速度点动](../Test/Chassis_Speed/ChassisSpeed.c) | `mc02_chassis_speed` 的板1 `SPEED5`。目标 0.850 m/s，约 2078 转子 rpm，起步 0.50 m/s²，松键减速 1.00 m/s² | 2026-12-28 按《MC02底盘相关参数汇总.md》和《MC02保护与限幅参数汇总.md》调整。改源码宏，无需修改 CubeMX。普通轮缘上限 0.90 m/s，内部目标限 ±3000 rpm |
+| [四轮速度点动](../Test/Chassis_Speed/ChassisSpeed.c) | `mc02_chassis_speed` 的板1 `SPEED5`。目标 0.850 m/s，约 2078 转子 rpm，起步 0.50 m/s²，松键减速 1.25 m/s² | 2026-12-28 按《MC02底盘相关参数汇总.md》和《MC02保护与限幅参数汇总.md》调整。改源码宏，无需修改 CubeMX。当前轮缘给定上限 0.850 m/s，内部目标限 ±3000 rpm |
 | 四轮速度 PID | Kp/Ki/Kd = 2.5/4.0/0.015，积分 ±700 raw，反向衰减 10/s，微分滤波时间常数 12 ms，反馈权重 0.15，死区 2/3 rpm | 转子 rpm 与秒制步长。前馈 5–25 rpm 渐入至 300 raw，超调 10–40 rpm 撤除。目标超过 25 rpm、欠速超过 20 rpm 时附加最多 200 raw，实测达 30 rpm 撤完 |
 | 行走电流与功率 | 每轮 ±7500 raw（约 9.16 A），每 4 ms 最多变化 300 raw，即 75000 raw/s。C620 手册为 16384 raw = 20 A，M3508 标称 10 A | `VIRTUAL_POWER_W` 固定 24 W，比例 1。40 W 以上按 40 W / 输入功率同步缩小速度和电流上限，达到 50 W 或无效时禁止驱动。没有真实功率保护 |
-| 起步与失联 | 解锁前静止 ≤10 rpm 满 300 ms，起步前四轮时差 ≤4 ms，单轮帧龄及间隔 ≤30 ms，轮询间隔 ≤5 ms。电脑回包限时 100 ms | 本地解锁等待和单次点动各限 3 s。CAN 异常、编码器不连续、实测绝对转速 ≥2150 rpm 或单轮 ≥80 ℃ 停机。单轮 ≥55 ℃ 时该轮目标减半 |
+| 起步与失联 | 解锁前静止 ≤10 rpm 满 300 ms，起步前四轮时差 ≤4 ms，单轮帧龄及间隔 ≤30 ms，轮询间隔 ≤5 ms。电脑回包限时 100 ms | 本地解锁等待和单次点动各限 3 s。CAN 异常、编码器不连续、实测绝对转速 ≥2300 rpm 或单轮 ≥80 ℃ 停机。单轮 ≥55 ℃ 时该轮目标减半 |
 | 反向和过流 | 目标绝对值 >60 rpm，滤波转速反向且幅值超过目标的 50% 满 400 ms 停。单轮反馈电流绝对值超过当前限幅加 500 raw（8000 raw，约 9.77 A）满 100 ms 停 | 驱动时输出绝对值达到限幅的 95% 且滤波转速绝对值 <5 rpm 连续 2 s，按 `stall` 停机。当前档限幅的 95% 为 7125 raw |
-| 松键与急停 | 正常松键仅反向制动，限 750 raw。给定归零且四轮滤波轮轴角速度绝对值 <0.05 rad/s 持续 150 ms 后锁定，减速最长 1.5 s | 急停、到期、故障直接清零，停机确认 3 帧零电流。详见[专项说明与测试记录](../Test/Chassis_Speed/板1四麦轮速度闭环与电脑点动测试说明.md) |
+| 松键与急停 | 正常松键仅反向制动，限 750 raw。给定归零且四轮滤波轮轴角速度绝对值 <0.05 rad/s 持续 150 ms 后锁定，减速最长 1.5 s | 急停、到期、故障直接清零，停机确认 3 帧零电流。详见[专项说明与测试记录](../Test/Chassis_Speed/板1四麦轮速度闭环与电脑持续驱动说明.md) |
 | [BMI088 采集](../Extern/IMU/Bmi088.c) | 加速度计 ID 0x1E，陀螺仪 ID 0x0F，单次 SPI 超时 5 ms，两次电源写入间隔至少 6 个 HAL 毫秒计数，报告及重试间隔 1500 ms | 板1正式与 IMU 只读共用，待实测 |
 | [实际加热开关](../Connection/Board_Config.h) | `IMU_HEATER_ENABLE=0` 仅计算，1 允许 TIM3_CH4 输出 | 仅板1正式构建有效，默认关闭 |
 | [温控限幅与保护](../Extern/IMU/ImuHeater.h) | 目标 40 ℃，最大 500 计数，达到 45 ℃ 锁定，样本年龄达到 3000 ms 关断 | [板1正式与主机共用](../Extern/IMU/板1BMI088测温与恒温控制结构、接口与实现说明.md)，未实测 |
@@ -325,9 +325,9 @@ PWM 频率为 `240 MHz ÷ (23 + 1) ÷ (9999 + 1) = 1000 Hz`。一个周期有 10
 CubeIDE 与 PlatformIO 共用 `Middlewares/Third_Party/FreeRTOS/Source` 的内核、`CMSIS_RTOS_V2/cmsis_os2.c`、`portable/GCC/ARM_CM4F/port.c` 和 `portable/MemMang/heap_4.c`。目标仍为 Cortex-M7。重新生成后确认只有一份移植层和一份堆实现。在工程根目录执行以下命令，第一条仅测任务，第二条包含全部主机回归和四个 PlatformIO 环境。
 
 ```bash
-bash Test/RTOS/run_host_tests.sh
-bash scripts/check.sh
-bash scripts/build_cubeide.sh
+bash HOST_BACK_TEST/RTOS/Python/run_host_tests.sh
+bash scripts/Python/check.sh
+bash scripts/Python/build_cubeide.sh
 ```
 
-2026-12-27 已通过[任务主机回归](../Test/RTOS/FreeRTOS板级任务与异常处理主机回归说明.md)及双工具链构建。已核对六份 ELF 的 SVC、PendSV、SysTick、TIM6_DAC 和 USART1 中断向量。上板后先检查 `uwTick` 和 `boardPollCount` 是否持续更新，再看栈、堆和串口。正式镜像观察 `B1LINK` 或 `B2LINK`，双板连接后核对 CAN3 收发、回显与断线恢复。
+2026-12-27 已通过[任务主机回归](../HOST_BACK_TEST/RTOS/FreeRTOS板级任务与异常处理主机回归说明.md)及双工具链构建。已核对六份 ELF 的 SVC、PendSV、SysTick、TIM6_DAC 和 USART1 中断向量。上板后先检查 `uwTick` 和 `boardPollCount` 是否持续更新，再看栈、堆和串口。正式镜像观察 `B1LINK` 或 `B2LINK`，双板连接后核对 CAN3 收发、回显与断线恢复。

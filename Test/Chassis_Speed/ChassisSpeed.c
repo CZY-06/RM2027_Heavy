@@ -1,7 +1,10 @@
-/** @file ChassisSpeed.c @brief 板1独立点动专项，电脑经 DAP 虚拟串口控制四轮转子速度。 */
+/** @file ChassisSpeed.c @brief 板1独立驱动专项，电脑经 DAP 虚拟串口控制四轮转子速度。 */
 #include "Board_Config.h"
 #include "HeavyBoard.h"
+#include "ChassisMotion.h"
+#include "ChassisProtection.h"
 #include "HeavyWheel.h"
+#include "Pid.h"
 #include "Mc02CanBus.h"
 #include "Uart1_Buffer.h"
 #include <math.h>
@@ -11,68 +14,17 @@
 #error "Chassis speed test requires board 1 and USART1 RX"
 #endif
 
+/* 遥测、命令帧和编码器格式。 */
 #define REPORT_US       40000U   /*!< 发送一组诊断和新命令序号的周期，µs。 */
-#define COMMAND_US      100000U  /*!< 电脑指令有效期，µs，到期重新锁定。 */
-#define ARM_US          3000000U /*!< 解锁后等待点动的最长时间，µs。 */
-#define STILL_US        300000U  /*!< 解锁前四轮连续静止时间，µs。 */
-#define FRESH_US        30000U   /*!< 单轮帧龄允许的最大值，µs，超过时锁定。 */
-#define SKEW_US         4000U    /*!< 解锁及等待起步时同组四轮允许的最大时间差，µs。 */
-#define MAX_STEP_US     5000U    /*!< 板级轮询间隔上限，µs。 */
-#define STALL_US        2000000U /*!< 连续高电流且低速的最长时间，µs。 */
-#define STALL_RPM       5.0f     /*!< 堵转要求滤波转速绝对值低于此值，转子 rpm。 */
-#define DERATE_TEMP_C   55U      /*!< 单轮达到此温度时该轮目标转速减半，℃。 */
-#define MAX_TEMP_C      80U      /*!< 任一轮反馈温度达到此值停止点动，℃。 */
-#define MAX_RPM         2150     /*!< 专项单帧转子超速停机门槛，rpm，低于参考普通模式约 2200 rpm 上限。 */
-#define STILL_RPM       10       /*!< 解锁前静止判据，转子 rpm。 */
-#define REVERSE_REF_RPM 60.0f    /*!< 方向检查的目标转子转速门槛，rpm。 */
-#define REVERSE_HOLD_US 400000U  /*!< 目标明确后滤波转速持续反向的最长时间，µs。 */
-#define REVERSE_RATIO   0.5f     /*!< 反向反馈幅值与目标幅值的比值门槛。 */
-#define TARGET_BOUND_RPM 3000.0f /*!< 内部目标上限及编码器连续性估算上界，转子 rpm。 */
-#define COUNTS_PER_REV  8192     /*!< 电机转子单圈编码器计数。 */
-#define RIM_MAX_MPS     0.90f    /*!< 普通模式轮缘速度上限，m/s。 */
-#define OVERCURRENT_US  100000U  /*!< 反馈过流持续时间上限，µs。 */
-#define CURRENT_MARGIN  500.0f   /*!< 电调反馈过流门槛相对指令限幅的余量，raw。 */
-#define DECEL_MPS2      1.0f     /*!< 松键时直行给定的减速度，m/s²。 */
-#define BRAKE_LIMIT     750.0f   /*!< 松键后仅允许与实际转向相反的制动，raw。 */
-#define BRAKE_US        1500000U /*!< 受控停车的最长时间，µs，到期强制清零。 */
-#define SETTLE_US       150000U  /*!< 停车时四轮连续停稳时间，µs。 */
-#define SETTLE_RPM      (0.05f * (3591.0f / 187.0f) * 9.549296586f) /*!< 轮轴 0.05 rad/s 对应的转子 rpm。 */
-#define TARGET_MPS      0.850f   /*!< 接近参考轮缘上限的普通档点动速度目标，m/s，约 2078 转子 rpm。 */
-#define ACCEL_MPS2      0.50f    /*!< 直行给定起步加速度，m/s²，约 1.70 s 到达目标。 */
-#define STALL_RATIO     0.95f    /*!< 输出达到限流的此比例才累计低速时间。 */
-#define RPM_ALPHA       0.15f    /*!< 每帧新转速在反馈低通中的权重。 */
-#define DEAD_IN_RPM     2.0f     /*!< 目标和误差同时小于此绝对值进入死区，转子 rpm。 */
-#define DEAD_OUT_RPM    3.0f     /*!< 误差绝对值大于此值退出死区，转子 rpm。 */
-#define SPEED_KP        2.5f     /*!< 速度比例增益，raw/rpm。 */
-#define SPEED_KI        4.0f     /*!< 速度积分增益，raw/(rpm·s)。 */
-#define SPEED_KD        0.015f   /*!< 速度微分增益，raw·s/rpm。 */
-#define D_FILTER_S      0.012f   /*!< 误差微分低通时间常数，s，4 ms 步长时权重为 0.25。 */
-#define INTEGRAL_LIMIT  700.0f   /*!< 积分项绝对值上限，C620 电流指令原始码。 */
-#define I_DECAY_PER_S   10.0f    /*!< 误差与积分反向时的额外积分衰减率，1/s。 */
-#define FF_RAW          450.0f   /*!< 克服静摩擦的满额前馈，raw。 */
-#define FF_START_RPM    5.0f     /*!< 目标绝对值超过此值开始增加前馈，转子 rpm。 */
-#define FF_FULL_RPM     15.0f    /*!< 达到满额前馈的目标绝对值，也是起步助力门槛，转子 rpm。 */
-#define FF_FADE_RPM     10.0f    /*!< 沿目标方向超速超过此值开始撤前馈，转子 rpm。 */
-#define FF_OFF_RPM      40.0f    /*!< 沿目标方向超速达到此值撤完前馈，转子 rpm。 */
-#define BOOST_RAW       350.0f   /*!< 起步时额外补偿的最大电流指令，raw。 */
-#define BOOST_END_RPM   30.0f    /*!< 实测转速绝对值达到此值撤完助力，转子 rpm。 */
-#define BOOST_ERROR_RPM 20.0f    /*!< 沿目标方向的欠速必须超过此值才助力，转子 rpm。 */
-#define SLEW_RAW_PER_S  (300.0f / 0.004f) /*!< 按汇总每 4 ms 变化 300 raw，折算为 raw/s。 */
-#define CURRENT_LIMIT   7500.0f  /*!< 每轮电流指令上限，raw，约 9.16 A，低于 M3508 10 A 标称电流并随功率比例缩放。 */
-#define VIRTUAL_POWER_W 24.0f    /*!< 本专项仅供虚拟功率调试，固定占位值，W，无实测功率输入。 */
-#define WORK_POWER_W    40.0f    /*!< 参考行走工作功率，W。 */
-#define HARD_POWER_W    50.0f    /*!< 虚拟输入达到此值禁止驱动，W。 */
-#define STOP_FRAMES     3U       /*!< 退出后需要确认发送成功的零电流帧数。 */
 #define COMMAND_SIZE    8U       /*!< 帧头、操作、四字节报告序号和两字节校验的总长度。 */
+#define STOP_FRAMES     3U       /*!< 退出后需要确认发送成功的零电流帧数。 */
+#define COUNTS_PER_REV  8192     /*!< 电机转子单圈编码器计数。 */
 
-/** @brief 单轮点动期间保存的 PID 和限斜率状态，锁定时整组复位。 */
+/** @brief 单轮驱动期间保存的 PID 和限斜率状态，锁定时整组复位。 */
 typedef struct
 {
-  float integral;           /*!< 积分贡献，raw。 */
-  float previousError;      /*!< 上次转子速度误差，rpm。 */
-  float derivative;         /*!< 滤波后的误差变化率，rpm/s。 */
+  PidState pid;             /*!< 本轮速度 PID 历史。 */
   float output;             /*!< 限斜率后、整数量化前的电流指令，raw。 */
-  bool haveError;           /*!< 已有相邻误差可用于差分。 */
   bool dead;                /*!< 处于小目标、小误差死区。 */
 } SpeedLoop;
 
@@ -101,7 +53,7 @@ typedef struct
 } WheelFault;
 
 
-/** @brief 板级任务独占的点动状态，所有时间均来自 CAN 驱动的 DWT 微秒时基。 */
+/** @brief 板级任务独占的驱动状态，所有时间均来自 CAN 驱动的 DWT 微秒时基。 */
 typedef struct
 {
   SpeedWheel wheel[WHEEL_COUNT];
@@ -126,7 +78,7 @@ typedef struct
   const char *reason;              /*!< 最近一次锁定原因，保留至下次解锁。 */
 } SpeedTest;
 
-static SpeedTest test;                  /*!< 由 defaultTask 独占更新的板1点动状态。 */
+static SpeedTest test;                  /*!< 由 defaultTask 独占更新的板1驱动状态。 */
 
 
 /** @brief 判断状态或操作码是否为单轴或平移加旋转的组合运动。 */
@@ -200,7 +152,7 @@ static void Stop(SpeedTest *s, const char *reason)
 
 /**
  * @brief 在清零前复制触发轮的数据，随即走原有停机路径，串口格式化留到报告周期。
- * @param[in,out] s 板级任务持有的点动状态。
+ * @param[in,out] s 板级任务持有的驱动状态。
  * @param[in] index 触发轮下标，0 至 3。
  * @param[in] reason 锁定原因，指向常量字符串。
  */
@@ -212,17 +164,6 @@ static void StopWheel(SpeedTest *s, unsigned index, const char *reason)
                             .previousCmd = s->current[index], .sample = s->wheel[index].sample};
   }
   Stop(s, reason);
-}
-
-
-/**
- * @brief 按汇总的虚拟功率计算速度和电流公用比例。无效输入或硬限返回零。
- * @param[in] watts 调试功率，W。此专项未接功率计，不能验证真实功率。
- */
-static float WalkScale(float watts)
-{
-  if (!isfinite(watts) || watts < 0.0f || watts >= HARD_POWER_W) return 0.0f;
-  return watts <= WORK_POWER_W ? 1.0f : WORK_POWER_W / watts;
 }
 
 
@@ -262,7 +203,7 @@ static bool AngleContinuous(const SpeedWheel *w, uint64_t interval)
 
 /**
  * @brief 每帧解码成功后检查原始反馈，按帧更新速度低通，异常时立即锁定。
- * @param[in,out] s 已写入本帧 sample 的点动状态。
+ * @param[in,out] s 已写入本帧 sample 的驱动状态。
  * @param[in] index 反馈轮位下标，0 至 3。
  * @param[in] stamp 本帧的 CAN 接收时标，µs，已排除倒序。
  */
@@ -303,7 +244,7 @@ static void UpdateFeedback(SpeedTest *s, unsigned index, uint64_t stamp)
     if (s->state != 'L') Stop(s, "feedback");
   }
   if (s->state == 'L' || stamp < s->start) return;
-  const float limit = s->state == 'D' ? BRAKE_LIMIT : CURRENT_LIMIT * WalkScale(VIRTUAL_POWER_W);
+  const float limit = s->state == 'D' ? BRAKE_LIMIT : CURRENT_LIMIT;
   if (fabsf((float)w->sample.current_raw) > limit + CURRENT_MARGIN)
   {
     if (!w->overSince) w->overSince = stamp;
@@ -315,7 +256,7 @@ static void UpdateFeedback(SpeedTest *s, unsigned index, uint64_t stamp)
 }
 
 
-/** @brief 从 CAN1 取一批反馈，错误角度、过温和超速即使只出现一帧也中断点动。 */
+/** @brief 从 CAN1 取一批反馈，错误角度、过温和超速即使只出现一帧也中断驱动。 */
 static void ReadWheels(SpeedTest *s)
 {
   Mc02CanFrame frame;
@@ -352,7 +293,6 @@ static bool Ready(SpeedTest *s, uint64_t now)
            g_mc02_can_stats.error_warning_active[0]) fault = "can";
   else if (s->fresh != 15U ||
            ((s->state == 'L' || s->state == 'A') && newest - oldest > SKEW_US)) fault = "feedback";
-  else if (WalkScale(VIRTUAL_POWER_W) <= 0.0f) fault = "power";
   else if (s->state == 'A' && !still) fault = "moving";
   else if (s->state != 'L' && now - s->lastCommand >= COMMAND_US) fault = "timeout";
   else if (s->state == 'D' && now - s->start >= BRAKE_US) fault = "brake_limit";
@@ -416,7 +356,7 @@ static void Command(SpeedTest *s, uint64_t now, bool ready)
   if (op == 'P') { Stop(s, "stop"); return; }
   if (s->state == 'L')
   {
-    if (op == 'V' && ready && WalkScale(VIRTUAL_POWER_W) > 0.0f)
+    if (op == 'V' && ready)
     {
       s->state = 'A';
       s->zeroConfirmed = false;
@@ -502,27 +442,9 @@ static int16_t SpeedCurrent(SpeedLoop *loop, float ref, float rpm, float dt, flo
 
   float request = 0.0f;
   if (loop->dead)
-  {
-    loop->integral = 0.0f;
-    loop->derivative = 0.0f;
-    loop->haveError = false;
-  }
+    Pid_Reset(&loop->pid);
   else
-  {
-    /* 直接计算低通后的差分，避免相同时间戳导致除零。 */
-    if (loop->haveError && dt > 0.0f)
-      loop->derivative += (error - loop->previousError - dt * loop->derivative) / (D_FILTER_S + dt);
-    loop->previousError = error;
-    loop->haveError = true;
-
-    const float base = SPEED_KP * error + SPEED_KD * loop->derivative + FeedForward(ref, rpm);
-    if (loop->integral * error < 0.0f) loop->integral *= 1.0f - I_DECAY_PER_S * dt;
-    const float next = fmaxf(-INTEGRAL_LIMIT, fminf(INTEGRAL_LIMIT, loop->integral + SPEED_KI * error * dt));
-    /* 已到总幅值边界时，只放行能够解除饱和的积分。 */
-    if (fabsf(base + next) <= limit || (base + next) * error < 0.0f)
-      loop->integral = next;
-    request = fmaxf(-limit, fminf(limit, base + loop->integral));
-  }
+    request = Pid_Step(&loop->pid, &wheelSpeedPid, error, dt, FeedForward(ref, rpm), limit);
 
   const float step = SLEW_RAW_PER_S * dt;
   loop->output += fmaxf(-step, fminf(step, request - loop->output));
@@ -533,9 +455,9 @@ static int16_t SpeedCurrent(SpeedLoop *loop, float ref, float rpm, float dt, flo
 
 /**
  * @brief 按本拍限斜率后的输出与同轮滤波速度累计高电流堵转时间。
- * @param[in,out] s 板级任务持有的点动状态，故障时保存快照并清零。
+ * @param[in,out] s 板级任务持有的驱动状态，故障时保存快照并清零。
  * @param[in] index 轮位下标，0 至 3。
- * @param[in] limit 已按功率缩放的驱动电流上限，raw。
+ * @param[in] limit 本拍驱动电流上限，raw。
  * @param[in] now 本次控制时刻，µs。
  * @return 该轮已触发停机时返回 true。
  */
@@ -554,15 +476,13 @@ static bool StallTrip(SpeedTest *s, unsigned index, float limit, uint64_t now)
 }
 
 
-/** @brief 按点动经过时间生成直行斜坡。松键后仅允许反向制动，停稳或超时清零。 */
+/** @brief 按驱动经过时间生成直行斜坡。松键后仅允许反向制动，停稳或超时清零。 */
 static void Calculate(SpeedTest *s, uint64_t now)
 {
-  const float scale = WalkScale(VIRTUAL_POWER_W);
-  if (scale <= 0.0f) { Stop(s, "power"); return; }
   const float dt = (float)(now - s->lastStep) * 1e-6f;
   const bool braking = s->state == 'D';
-  const float maxMps = fminf(TARGET_MPS * scale, RIM_MAX_MPS);
-  const float limit = braking ? BRAKE_LIMIT : CURRENT_LIMIT * scale;
+  const float maxMps = fminf(TARGET_MPS, RIM_MAX_MPS);
+  const float limit = braking ? BRAKE_LIMIT : CURRENT_LIMIT;
   if (braking)
     s->rampMps = copysignf(fmaxf(0.0f, fabsf(s->rampMps) - DECEL_MPS2 * dt), s->rampMps);
   else
@@ -635,7 +555,7 @@ static void CheckTx(SpeedTest *s)
 }
 
 
-/** @brief 只向板1 CAN1 提交四轮组帧。上电锁定且没有点动过时不发送。 */
+/** @brief 只向板1 CAN1 提交四轮组帧。上电锁定且没有驱动过时不发送。 */
 static void SendWheels(SpeedTest *s)
 {
   if (s->waiting || (s->state == 'L' && !s->zeros)) return;

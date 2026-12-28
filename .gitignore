@@ -9,3 +9,4 @@ compile_commands.json
 *.bin
 *.map
 *.list
+__pycache__/

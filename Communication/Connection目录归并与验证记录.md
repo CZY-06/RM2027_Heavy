@@ -26,9 +26,9 @@
 六组主机测试通过。CubeIDE 1.19.0 Debug/板1、Release/板2均为 0 错误、0 警告。PlatformIO 两角色使用本机 ststm32 20.1.0 构建通过，工程锁定的 20.0.0 配置未修改，也未重新验证。
 
 ```bash
-bash trash_can/Test/Dual_Board/run_host_tests.sh
-bash scripts/check.sh --platform ststm32@20.1.0
-bash scripts/build_cubeide.sh
+bash trash_can/HOST_BACK_TEST/Dual_Board/Python/run_host_tests.sh
+bash scripts/Python/check.sh --platform ststm32@20.1.0
+bash scripts/Python/build_cubeide.sh
 ```
 
 [构建与检查输出](验证记录/20261225Connection目录归并/)。历史验证记录保持原版本和原路径含义，没有回写旧日志。

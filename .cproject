@@ -65,6 +65,7 @@
 									<listOptionValue builtIn="false" value="../Data_Transmit"/>
 									<listOptionValue builtIn="false" value="../Connection"/>
 									<listOptionValue builtIn="false" value="../Wheel_kinematics"/>
+									<listOptionValue builtIn="false" value="../BaseLibrary"/>
 									<listOptionValue builtIn="false" value="../RC_Control_Computation"/>
 									<listOptionValue builtIn="false" value="../Middlewares/Third_Party/FreeRTOS/Source/include"/>
 									<listOptionValue builtIn="false" value="../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2"/>
@@ -96,6 +97,7 @@
 					</folderInfo>
 					<sourceEntries>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Wheel_kinematics"/>
+						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="BaseLibrary"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="RC_Control_Computation"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Data_Transmit"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Core"/>
@@ -168,6 +170,7 @@
 									<listOptionValue builtIn="false" value="../Data_Transmit"/>
 									<listOptionValue builtIn="false" value="../Connection"/>
 									<listOptionValue builtIn="false" value="../Wheel_kinematics"/>
+									<listOptionValue builtIn="false" value="../BaseLibrary"/>
 									<listOptionValue builtIn="false" value="../RC_Control_Computation"/>
 									<listOptionValue builtIn="false" value="../Middlewares/Third_Party/FreeRTOS/Source/include"/>
 									<listOptionValue builtIn="false" value="../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2"/>
@@ -199,6 +202,7 @@
 					</folderInfo>
 					<sourceEntries>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Wheel_kinematics"/>
+						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="BaseLibrary"/>
 						<entry excluding="Uart5_Receive.c" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Data_Transmit"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Core"/>
 						<entry flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name="Extern"/>

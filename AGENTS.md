@@ -18,11 +18,14 @@
 | `Wheel_kinematics/` | 四麦轮正逆解及重装轮轴角速度与转子 rpm 换算 |
 | `Core/`、`Drivers/` | CubeIDE/CubeMX 外设和启动代码、配套 HAL 和 CMSIS。应用调用放入生成文件的 `USER CODE` 区 |
 | `Parameter_Config/` | 以后新增或调整参数时，同步更新[参数配置手册](Parameter_Config/双MC02时钟、外设与FreeRTOS参数配置说明.md)，记录菜单路径、取值、单位、用途和核对位置。建议值、生成值、仿真值与实测结果分开标注 |
-| `Test/` | 正在开发的专项与持续回归测试。仍需重复运行的测试通过后继续留在这里 |
+| `Test/` | 板端专项固件和配套实车面板 |
+| `HOST_BACK_TEST/` | 仅在电脑运行的回归用例、测试桩、报告工具和测试说明。按模块分目录，Python 与 Shell 脚本进入各模块的 `Python/`。新增主机测试统一放在此处，与板端入口分开 |
 | `trash_can/` | 专项测试完成、确认无误且退出日常回归后才移入。暂时没有待归档材料时保持为空 |
 | `Communication/` | 交接材料、历史资料和验证记录，记录当时的路径与证据 |
 
 板1为底盘，板2为上装。CubeIDE 的 `Debug` 与 `Release` 分别对应板1、板2，PlatformIO 的对应环境为 `mc02_board1`、`mc02_board2`。移动模块时同步维护 `.cproject`、`platformio.ini`、测试路径和文档导航，确保从当前工程目录能找到源码。[CubeIDE 维护说明](STM32CubeIDE自动生成目录与维护说明.md)
+
+模块自有的 Python 和 Shell 脚本统一放进该模块的 `Python/` 子目录，包括只有 Shell 脚本的模块。模块层保留 C/H 源码和 Markdown 说明。移动入口时同步更新构建配置、测试发现和文档命令。
 
 ## 自有 C/H 的命名、排版和注释
 
@@ -34,6 +37,10 @@
 - 自有 `#define` 在定义末尾写 `/*!< 中文含义。 */`。物理量写单位和参考轴；CAN ID 写总线与方向；位掩码写位号和用途；构建开关写适用角色或配置。多行宏把注释放在最后一行，保留前面每行的续行反斜杠。
 - **CubeIDE 自动生成文件不补注释。** 自有函数和宏的注释要求适用于项目维护的 C/H 与测试源码。保留厂商文件的原注释、版权和排版。
 
+公开声明、函数定义和静态函数的中文 Doxygen 注释均须能在当前位置独立阅读。用 `@brief` 写函数功能，对每个形参用 `@param[in]`、`@param[out]` 或 `@param[in,out]` 写明含义，涉及物理量时带单位，非 void 函数用 `@return` 交代结果和失败语义。
+
+调参头文件要能独立读懂。常用设置旁写明用途、单位和修改后的效果，注明必要的取值关系。在文件顶部按实际现象列出查找入口，保持生效数值只有一处定义。
+
 ## 模块 Markdown
 
 每个功能模块保留一份中文 Markdown，文件名点明实际功能。新增或修订时沿用 `Connection/` 文档的三段顺序。[双 MC02 板间通信结构、接口与实现说明](Connection/双MC02板间通信结构、接口与实现说明.md)
@@ -42,19 +49,21 @@
 2. **二、函数接口、作用与参数**。逐个列出公开接口，讲清输入输出、单位、有效范围、缓冲区长度、返回值和调用上下文。
 3. **三、各接口的实现**。按源码逐个解释关键步骤、状态更新、成功和失败路径。把用户读不懂的术语放在首次出现处，结合当前代码说明，例如 `Poll` 是本轮检查、处理后返回，TX Event 表示本机完成发送，对端回显由协议层另行核对。
 
+4. **四、调参指南**。模块文档以此节收尾。给出参数所在文件、观察量、单项对照方法和恢复原值的判据。无可调参数的模块在末节注明这一点。多个方法可以组合时，在指南前写明执行顺序、互斥选项，以及哪些状态每周期只允许更新一次。
+
 工程根 README 链接到实际模块文档。修改接口、参数、目录或板角色时同步修正链接和示例。
 
 ## 验证与交付
 
-在工程根目录按改动范围选择现有检查。主机测试集中在 `Test/`，临时编译产物由测试脚本自行清理。
+在工程根目录按改动范围选择现有检查。主机测试集中在 `HOST_BACK_TEST/`，临时编译产物由测试脚本自行清理。
 
 | 检查范围 | 命令 |
 | --- | --- |
-| 双板协议、路由、调度和 UART 缓冲 | `bash Test/Dual_Board/run_host_tests.sh` |
-| 麦轮正逆解、方向和单位换算 | `bash Test/Wheel_kinematics/run_host_tests.sh` |
-| 全部主机回归及 PlatformIO 正式双板、板1只读专项构建 | `bash scripts/check.sh` |
-| CubeIDE 1.19.0 双角色构建 | `bash scripts/build_cubeide.sh` |
+| 双板协议、路由、调度和 UART 缓冲 | `bash HOST_BACK_TEST/Dual_Board/Python/run_host_tests.sh` |
+| 麦轮正逆解、方向和单位换算 | `bash HOST_BACK_TEST/Wheel_kinematics/Python/run_host_tests.sh` |
+| 全部主机回归及 PlatformIO 正式双板、板1只读专项构建 | `bash scripts/Python/check.sh` |
+| CubeIDE 1.19.0 双角色构建 | `bash scripts/Python/build_cubeide.sh` |
 
-PlatformIO 配置以本机为主。`platformio.ini` 使用 `platformio/ststm32`，日常运行 `bash scripts/check.sh`。在验证记录中写明构建日志实际选用的平台和工具链版本。需要复现指定版本时可用 `--platform` 临时选择。区分源码核对、主机测试、交叉构建、烧录和板端实测。涉及板卡操作时按用户授权核对目标板、镜像角色及探针；交付说明列出实际改动、验证结果和仍待实测的项目。
+PlatformIO 配置以本机为主。`platformio.ini` 使用 `platformio/ststm32`，日常运行 `bash scripts/Python/check.sh`。在验证记录中写明构建日志实际选用的平台和工具链版本。需要复现指定版本时可用 `--platform` 临时选择。区分源码核对、主机测试、交叉构建、烧录和板端实测。涉及板卡操作时按用户授权核对目标板、镜像角色及探针；交付说明列出实际改动、验证结果和仍待实测的项目。
 
-新增主机回归沿用 `Test/<模块>/run_host_tests.sh`，使用中文步骤与断言记录验证过程。统一入口 `python3 scripts/host_regression.py` 自动发现模块并生成可展开的报告。约定与示例见 [主机回归过程](Test/模块测试编译与接手说明.md#查看主机回归过程)。
+新增主机回归沿用 `HOST_BACK_TEST/<模块>/Python/run_host_tests.sh`，使用中文步骤与断言记录验证过程。统一入口 `python3 HOST_BACK_TEST/Python/host_regression.py` 自动发现模块并生成可展开的报告。约定与示例见 [主机回归过程](HOST_BACK_TEST/模块测试编译与接手说明.md#查看主机回归过程)。

@@ -15,10 +15,19 @@
 #endif
 
 /* 遥测、命令帧和编码器格式。 */
-#define REPORT_US       40000U   /*!< 发送一组诊断和新命令序号的周期，µs。 */
+#define REPORT_US       20000U   /*!< 发送一组诊断和新命令序号的周期，µs。 */
 #define COMMAND_SIZE    8U       /*!< 帧头、操作、四字节报告序号和两字节校验的总长度。 */
 #define STOP_FRAMES     3U       /*!< 退出后需要确认发送成功的零电流帧数。 */
 #define COUNTS_PER_REV  8192     /*!< 电机转子单圈编码器计数。 */
+#define TOKEN_SLOTS     4U       /*!< 保留四份近期报告序号，覆盖 60 ms 回包窗口内的异步串口延迟。 */
+
+/** @brief 一份近期报告的去重凭据，过期后仍保留到环形槽被覆盖以诊断旧回包。 */
+typedef struct
+{
+  uint32_t token;       /*!< 报告序号，板端 DWT 微秒时标低 32 位。 */
+  uint64_t stamp;       /*!< 生成该报告的板端微秒时刻。 */
+  bool valid, available;/*!< 槽位有效及序号尚未消费标志。 */
+} ReplyToken;
 
 /** @brief 单轮驱动期间保存的 PID 和限斜率状态，锁定时整组复位。 */
 typedef struct
@@ -52,12 +61,23 @@ typedef struct
   Mc02C620Feedback sample; /*!< 触发保护时使用的电调反馈。 */
 } WheelFault;
 
+/** @brief 首次因回包时序锁定时的板端快照，后续报告换号时保留。 */
+typedef struct
+{
+  uint32_t received, expected; /*!< 回包携带的序号和处理时板端期望的序号，均为 µs 时标低 32 位。 */
+  uint32_t ageUs;             /*!< 当前报告生成到处理命令的时间差，µs。 */
+  uint8_t op, previousOp;     /*!< 被拒操作与本轮上一次通过校验并消费或撤销序号的操作，0 表示无前序操作。 */
+  bool available, valid;      /*!< 拒收前的序号可用状态和快照有效标志。 */
+} SequenceFault;
+
 
 /** @brief 板级任务独占的驱动状态，所有时间均来自 CAN 驱动的 DWT 微秒时基。 */
 typedef struct
 {
   SpeedWheel wheel[WHEEL_COUNT];
   WheelFault fault;                /*!< 仅在下一次成功解锁时清空。 */
+  SequenceFault sequence;          /*!< 回包故障保留至下次成功解锁。 */
+  uint8_t previousOp;              /*!< 每次生成新报告清零，区分正常消费与松键撤销。 */
   bool lateral, rotating;          /*!< 当前运动是否包含横移或旋转，减速时沿用。 */
   int8_t forwardSign, leftSign, yawSign; /*!< 前后、左右和偏航方向分量，取 -1、0、+1，减速时保留。 */
   float rampMps;                   /*!< 当前平移斜坡给定，m/s，松键时从该值降至零。 */
@@ -71,10 +91,12 @@ typedef struct
   uint64_t lastCommand;             /*!< 最近有效回包的处理时刻，µs。 */
   uint64_t stillSince, start;       /*!< 静止计时起点和当前状态进入时刻，µs。 */
   uint32_t token, replies;         /*!< 本次报告序号、累计校验通过的电脑回包数。 */
+  ReplyToken replyTokens[TOKEN_SLOTS]; /*!< 近期未消费回包序号环，支持串口报告延迟到达。 */
+  unsigned nextReplyToken;         /*!< 下一份报告写入的序号槽位，范围 0 至 TOKEN_SLOTS-1。 */
   uint8_t packet[COMMAND_SIZE];       /*!< 当前 USART1 命令帧的 8 字节拼接区。 */
   unsigned used, fresh;            /*!< 待拼字节数、ID1 至 ID4 的新鲜位图。 */
   bool initialized, available;     /*!< 板级初始化成功、本次序号尚未使用。 */
-  char state;                      /*!< L 锁定、A 已解锁、单字母单轴、1–8 平移加旋转、D 减速。 */
+  char state;                      /*!< L 锁定、A 已解锁、运动单字母操作码或 1–8、D 减速。 */
   const char *reason;              /*!< 最近一次锁定原因，保留至下次解锁。 */
 } SpeedTest;
 
@@ -85,7 +107,8 @@ static SpeedTest test;                  /*!< 由 defaultTask 独占更新的板1
 static bool IsTranslation(char op)
 {
   return op == 'F' || op == 'B' || op == 'J' || op == 'K' || op == 'Q' || op == 'E' ||
-         (op >= '1' && op <= '8');
+         (op >= '1' && op <= '8') || op == 'M' || op == 'N' || op == 'O' || op == 'T' ||
+         (op >= 'a' && op <= 'h');
 }
 
 /** @brief 将方向操作码解码为前后、左右、偏航符号并返回活动轴数。 */
@@ -108,12 +131,24 @@ static uint8_t MotionAxes(char op, int8_t *forward, int8_t *left, int8_t *yaw)
     case '6': *left = 1; *yaw = -1; break;
     case '7': *left = -1; *yaw = 1; break;
     case '8': *left = -1; *yaw = -1; break;
+    case 'M': *forward = 1; *left = 1; break;
+    case 'N': *forward = 1; *left = -1; break;
+    case 'O': *forward = -1; *left = 1; break;
+    case 'T': *forward = -1; *left = -1; break;
+    case 'a': *forward = 1; *left = 1; *yaw = 1; break;
+    case 'b': *forward = 1; *left = -1; *yaw = 1; break;
+    case 'c': *forward = -1; *left = 1; *yaw = 1; break;
+    case 'd': *forward = -1; *left = -1; *yaw = 1; break;
+    case 'e': *forward = 1; *left = 1; *yaw = -1; break;
+    case 'f': *forward = 1; *left = -1; *yaw = -1; break;
+    case 'g': *forward = -1; *left = 1; *yaw = -1; break;
+    case 'h': *forward = -1; *left = -1; *yaw = -1; break;
     default: return 0U;
   }
   return (uint8_t)((*forward != 0) + (*left != 0) + (*yaw != 0));
 }
 
-/** @brief 只允许增减旋转分量，平移轴切换或同轴反向必须先松键停车。 */
+/** @brief 只允许保持一个同向运动轴并增减其他轴，同轴反向或完全换轴需先停车。 */
 static bool MotionCompatible(char from, char to)
 {
   int8_t fromForward, fromLeft, fromYaw, toForward, toLeft, toYaw;
@@ -122,8 +157,8 @@ static bool MotionCompatible(char from, char to)
   if ((fromForward && toForward && fromForward != toForward) ||
       (fromLeft && toLeft && fromLeft != toLeft) ||
       (fromYaw && toYaw && fromYaw != toYaw)) return false;
-  if ((fromForward && toLeft) || (fromLeft && toForward)) return false;
-  return true;
+  /* 共享同向轴时允许加减轴，例如 F→M（W→W+A）；完全换轴仍要求先松键。 */
+  return (fromForward && toForward) || (fromLeft && toLeft) || (fromYaw && toYaw);
 }
 
 
@@ -324,7 +359,54 @@ static uint16_t CommandCRC(const uint8_t *data)
 }
 
 
-/** @brief 只接受本轮报告的一次回包。停止命令无需匹配序号，运行中禁止直接反向。 */
+/**
+ * @brief 校验回包，首次因时序拒收而锁定时先保存现场，再撤销序号。
+ * @param[in,out] s 板级状态，packet 已通过 CRC 校验。
+ * @param[in] id 回包中的 32 位报告序号。
+ * @param[in] now 本轮板级任务的微秒时标。
+ * @return 当前序号可用、匹配且未过期时返回真，由调用方消费。
+ */
+static bool CheckSequence(SpeedTest *s, uint32_t id, uint64_t now, unsigned *matched)
+{
+  const uint64_t reportAge = now - s->lastReport;
+  uint64_t tokenAge = 0U;
+  const char *reason;
+  ReplyToken *entry = NULL;
+  for (unsigned i = 0; i < TOKEN_SLOTS; ++i)
+    if (s->replyTokens[i].valid && s->replyTokens[i].token == id)
+    {
+      entry = &s->replyTokens[i];
+      *matched = i;
+      break;
+    }
+  if (!entry) reason = "seq_token";
+  else
+  {
+    tokenAge = now - entry->stamp;
+    if (tokenAge >= REPLY_US) reason = "seq_expired";
+    else if (!entry->available) reason = "seq_used";
+    else return true;
+  }
+
+  if (s->state != 'L')
+  {
+    s->sequence = (SequenceFault){
+      .received = id, .expected = s->token, .ageUs = (uint32_t)reportAge,
+      .op = s->packet[1], .previousOp = s->previousOp,
+      .available = entry ? entry->available : s->available, .valid = true
+    };
+  }
+  Stop(s, reason);
+  return false;
+}
+
+
+/**
+ * @brief 每份报告只接受一次回包，急停和松键直接撤销当轮序号。
+ * @param[in,out] s 板级状态，packet 存放完整 8 字节命令。
+ * @param[in] now 本轮板级任务的微秒时标。
+ * @param[in] ready 四轮反馈和静止条件是否允许解锁。
+ */
 static void Command(SpeedTest *s, uint64_t now, bool ready)
 {
   const uint8_t *p = s->packet;
@@ -335,6 +417,7 @@ static void Command(SpeedTest *s, uint64_t now, bool ready)
   /* 松键立即退出驱动。松键帧不刷新通信超时，减速期间仍需有效的 H 回包。 */
   if (op == 'R')
   {
+    s->previousOp = p[1];
     s->available = false;
     if (!IsTranslation(s->state)) { Stop(s, "stop"); return; }
     if (s->tx.Pending && s->nonzero) Mc02Can_Abort(&s->tx);
@@ -344,12 +427,13 @@ static void Command(SpeedTest *s, uint64_t now, bool ready)
     for (unsigned i = 0; i < WHEEL_COUNT; ++i) s->wheel[i].loop = (SpeedLoop){0};
     return;
   }
-  if (!s->available || id != s->token || now - s->lastReport >= REPORT_US)
-  {
-    Stop(s, "sequence");
-    return;
-  }
-  s->available = false;
+  /* 松键已撤销本轮序号；同轮在途帧不得重新驱动，也不应把减速升级成序号故障。 */
+  if (!s->available && id == s->token && s->previousOp == 'R') return;
+  unsigned tokenSlot = 0U;
+  if (!CheckSequence(s, id, now, &tokenSlot)) return;
+  s->replyTokens[tokenSlot].available = false;
+  s->previousOp = p[1];
+  if (id == s->token) s->available = false;
   ++s->replies;
   s->lastCommand = now;
 
@@ -363,6 +447,7 @@ static void Command(SpeedTest *s, uint64_t now, bool ready)
       s->start = now;
       s->reason = "none";
       s->fault = (WheelFault){0};
+      s->sequence = (SequenceFault){0};
     }
     return;
   }
@@ -571,14 +656,23 @@ static void SendWheels(SpeedTest *s)
 }
 
 
-/** @brief 每 40 ms 整行提交一次报告，实时反馈和上次单轮停机快照分开传输。 */
+/**
+ * @brief 每 20 ms 提交一行报告，仅序号故障锁定时追加拒收快照。
+ * @param[in,out] s 板级状态，生成新序号并清除本轮操作记录。
+ * @param[in] now 生成报告的板端时刻，µs。
+ * @param[in] ready 当前是否满足解锁条件。
+ */
 static void Report(SpeedTest *s, uint64_t now, bool ready)
 {
   char line[256];
   const WheelFault *fault = &s->fault;
   s->lastReport = now;
   s->token = (uint32_t)now;
+  s->previousOp = 0U;
   s->available = false;
+  ReplyToken *entry = &s->replyTokens[s->nextReplyToken];
+  *entry = (ReplyToken){.token = s->token, .stamp = now, .valid = true, .available = true};
+  s->nextReplyToken = (s->nextReplyToken + 1U) % TOKEN_SLOTS;
   int n = snprintf(line, sizeof line, "SPEED5,%lu,%lu,%c,%s,%u,%u,%u",
       (unsigned long)s->token, (unsigned long)s->replies, s->state, s->reason,
       (unsigned)(ready && s->state == 'L'), s->fresh, s->zeros);
@@ -597,6 +691,16 @@ static void Report(SpeedTest *s, uint64_t now, bool ready)
       fault->id, (int)lroundf(fault->target), (int)fault->sample.rpm, (int)fault->previousCmd,
       (int)fault->sample.current_raw, (unsigned)fault->sample.temp_c);
   if (n < 0 || (size_t)n >= sizeof line - used) return;
+
+  if (s->sequence.valid)
+  {
+    const SequenceFault *seq = &s->sequence;
+    used += (size_t)n;
+    n = snprintf(line + used, sizeof line - used, ",%lu,%lu,%u,%lu,%u,%u",
+        (unsigned long)seq->received, (unsigned long)seq->expected, (unsigned)seq->available,
+        (unsigned long)seq->ageUs, (unsigned)seq->op, (unsigned)seq->previousOp);
+    if (n < 0 || (size_t)n >= sizeof line - used) return;
+  }
 
   /* 旧日志中 64 字节整行后回包计数停滞。计入 CRLF，整倍数时补一个尾随空格。 */
   const bool pad = (used + (size_t)n + 2U) % 64U == 0U;

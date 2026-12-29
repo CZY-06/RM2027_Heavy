@@ -16,6 +16,7 @@
 #define STILL_US        300000U  /*!< 解锁前四轮连续静止时间，µs。 */
 #define STILL_RPM       10       /*!< 解锁前静止判据，转子 rpm。 */
 #define COMMAND_US      100000U  /*!< 电脑指令有效期，µs，到期重新锁定。 */
+#define REPLY_US        60000U   /*!< 单份当前报告回包年龄上限，µs，比 20 ms 报告周期多 40 ms 传输余量。 */
 
 /* 反馈新鲜度与调度间隔 */
 #define FRESH_US        30000U   /*!< 单轮帧龄允许的最大值，µs，超过时锁定。 */

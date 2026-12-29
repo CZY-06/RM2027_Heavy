@@ -42,15 +42,103 @@ static uint16_t Crc(const uint8_t *p)
 
 #include "classic/ChassisSpeed.c"
 
-/** @brief 组装一次有效电脑命令并调用与正式串口路径相同的协议解析。 */
-static void SendCommand(SpeedTest *s, uint64_t now, bool ready, char op, uint32_t token)
+/**
+ * @brief 只填写 8 字节命令，不改写板端报告状态。
+ * @param[out] s 写入测试实例的 packet。
+ * @param[in] op 面板操作字符。
+ * @param[in] token 回包所带的报告序号。
+ */
+static void PrepareCommand(SpeedTest *s, char op, uint32_t token)
 {
   s->packet[0] = 0xA5U; s->packet[1] = (uint8_t)op;
   s->packet[2] = token >> 24; s->packet[3] = token >> 16; s->packet[4] = token >> 8; s->packet[5] = token;
   const uint16_t crc = Crc(s->packet);
   s->packet[6] = crc >> 8; s->packet[7] = crc;
+}
+
+
+/**
+ * @brief 模拟新报告发出 1 ms 后处理电脑命令。
+ * @param[in,out] s 被测驱动状态。
+ * @param[in] now 处理时刻，µs。
+ * @param[in] ready 解锁条件是否满足。
+ * @param[in] op 电脑命令字符。
+ * @param[in] token 新报告和回包共用的序号。
+ */
+static void SendCommand(SpeedTest *s, uint64_t now, bool ready, char op, uint32_t token)
+{
+  PrepareCommand(s, op, token);
   s->token = token; s->available = true; s->lastReport = now - 1000U;
+  s->replyTokens[0] = (ReplyToken){.token = token, .stamp = s->lastReport, .valid = true, .available = true};
+  s->nextReplyToken = 1U;
+  s->previousOp = 0U;
   Command(s, now, ready);
+}
+
+
+/** @brief 三类回包拒绝保留现场，20 ms 报告周期与 60 ms 回包窗口分开测试。 */
+static void TestSequenceDiagnostics(void)
+{
+  HOST_STEP("分别识别重复消费、序号错位及 20 ms 报告边界");
+  SpeedTest used = {.state='F', .reason="none"};
+  Report(&used, 1000000U, false);
+  PrepareCommand(&used, 'F', used.token);
+  Command(&used, 1001000U, false);
+  PrepareCommand(&used, 'P', used.token);
+  Command(&used, 1002000U, false);
+  HOST_ASSERT(used.state == 'L' && !strcmp(used.reason, "seq_used"));
+  HOST_ASSERT(!used.sequence.available && used.sequence.previousOp == 'F' && used.replies == 1U);
+  Uart1Buffer_Init();
+  Report(&used, 1040000U, false);
+  fputs(uartText, stdout);
+
+  HOST_STEP("报告换号后仍接受 60 ms 窗口内未消费的上一轮序号");
+  SpeedTest mismatch = {.state='Q', .reason="none", .replies=582U};
+  Uart1Buffer_Init();
+  Report(&mismatch, 29144145U, false);
+  const uint32_t olderToken = mismatch.token;
+  Report(&mismatch, 29165144U, false);
+  PrepareCommand(&mismatch, 'Q', olderToken);
+  Command(&mismatch, 29166144U, false);
+  HOST_ASSERT(mismatch.state == 'Q' && mismatch.replies == 583U);
+  HOST_ASSERT(!mismatch.replyTokens[0].available && mismatch.available);
+  PrepareCommand(&mismatch, 'Q', olderToken);
+  Command(&mismatch, 29167144U, false);
+  HOST_ASSERT(mismatch.state == 'L' && !strcmp(mismatch.reason, "seq_used"));
+  HOST_ASSERT(mismatch.sequence.valid && !mismatch.sequence.available && mismatch.replies == 583U);
+  Uart1Buffer_Init();
+  Report(&mismatch, 29226138U, false);
+  fputs(uartText, stdout);
+
+  HOST_STEP("松键 R 撤销当轮序号，随后 P 被安全丢弃");
+  SpeedTest released = {.state='F', .reason="none"};
+  Report(&released, 9951151U, false);
+  PrepareCommand(&released, 'R', 0U);
+  Command(&released, 9952151U, false);
+  HOST_ASSERT(released.state == 'D' && !released.available);
+  PrepareCommand(&released, 'P', released.token);
+  Command(&released, 9963351U, false);
+  HOST_ASSERT(released.state == 'D' && !strcmp(released.reason, "none"));
+  HOST_ASSERT(released.sequence.valid == false && !released.available);
+  Uart1Buffer_Init();
+  Report(&released, 9992138U, false);
+  PrepareCommand(&released, 'H', released.token);
+  Command(&released, 9993138U, false);
+  HOST_ASSERT(released.state == 'D' && released.available == false);
+  HOST_ASSERT(released.replies == 1U);
+
+  SpeedTest boundary = {.state='F', .reason="none", .available=true, .token=1000U, .lastReport=1000U};
+  boundary.replyTokens[0] = (ReplyToken){.token=1000U, .stamp=1000U, .valid=true, .available=true};
+  PrepareCommand(&boundary, 'F', 1000U);
+  Command(&boundary, 1000U + REPORT_US, false);
+  HOST_ASSERT(boundary.state == 'F' && boundary.replies == 1U && !boundary.sequence.valid);
+  SpeedTest expired = {.state='F', .reason="none", .available=true, .token=1000U, .lastReport=1000U};
+  expired.replyTokens[0] = (ReplyToken){.token=1000U, .stamp=1000U, .valid=true, .available=true};
+  PrepareCommand(&expired, 'F', 1000U);
+  Command(&expired, 1000U + REPLY_US, false);
+  HOST_ASSERT(expired.state == 'L' && !strcmp(expired.reason, "seq_expired"));
+  HOST_ASSERT(expired.sequence.ageUs == REPLY_US && expired.replies == 0U);
+  Uart1Buffer_Init();
 }
 
 /** @brief 核对解锁等待零帧、方向许可、方向反转保护、命令失联和强制停止。 */
@@ -159,6 +247,49 @@ static void TestTranslation(void)
     SendCommand(&s, 3041000U, false, (char)('1' + (i ^ 2U)), 3U);
     HOST_ASSERT(s.state == 'L' && !strcmp(s.reason, "command"));
   }
+  HOST_STEP("直行可平滑增加同向横移分量，四种斜向操作码正确映射轴向");
+  static const char diagonalOps[4] = {'M', 'N', 'O', 'T'};
+  static const int8_t forwardSigns[4] = {1, 1, -1, -1};
+  static const int8_t leftSigns[4] = {1, -1, 1, -1};
+  for (unsigned i = 0; i < 4U; ++i)
+  {
+    SpeedTest diagonal = {.state = i < 2U ? 'F' : 'B', .start = 1000000U};
+    SendCommand(&diagonal, 3001000U, false, diagonalOps[i], 2U);
+    HOST_ASSERT(diagonal.state == diagonalOps[i]);
+    diagonal.lastStep = 3001000U;
+    Calculate(&diagonal, 3002000U);
+    HOST_ASSERT(diagonal.forwardSign == forwardSigns[i] && diagonal.leftSign == leftSigns[i]);
+    HOST_ASSERT(diagonal.yawSign == 0 && diagonal.lateral && !diagonal.rotating);
+    bool diagonalTarget = false;
+    for (unsigned wheel = 0; wheel < WHEEL_COUNT; ++wheel)
+      if (fabsf(diagonal.target[wheel]) > 0.1f) diagonalTarget = true;
+    HOST_ASSERT(diagonalTarget);
+  }
+  HOST_STEP("斜向平移同时叠加左右旋，八种三轴操作码正确解码");
+  static const char diagonalYawOps[8] = {'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'};
+  static const int8_t diagonalForward[8] = {1, 1, -1, -1, 1, 1, -1, -1};
+  static const int8_t diagonalLeft[8] = {1, -1, 1, -1, 1, -1, 1, -1};
+  static const int8_t diagonalYaw[8] = {1, 1, 1, 1, -1, -1, -1, -1};
+  for (unsigned i = 0; i < 8U; ++i)
+  {
+    SpeedTest combined = {.state = 'A', .zeroConfirmed = true, .start = 1000000U};
+    SendCommand(&combined, 1000000U, false, diagonalYawOps[i], 1U);
+    HOST_ASSERT(combined.state == diagonalYawOps[i]);
+    combined.lastStep = 2999000U;
+    Calculate(&combined, 3000000U);
+    HOST_ASSERT(combined.forwardSign == diagonalForward[i]);
+    HOST_ASSERT(combined.leftSign == diagonalLeft[i]);
+    HOST_ASSERT(combined.yawSign == diagonalYaw[i]);
+    HOST_ASSERT(combined.lateral && combined.rotating);
+    for (unsigned wheel = 0; wheel < WHEEL_COUNT; ++wheel)
+      HOST_ASSERT(fabsf(combined.target[wheel]) <= 2079.0f);
+  }
+  HOST_STEP("前进时左旋切右旋必须经直行桥接，并由状态确认后切换");
+  SpeedTest turn = {.state = '1'};
+  SendCommand(&turn, 4001000U, false, 'F', 2U);
+  HOST_ASSERT(turn.state == 'F');
+  SendCommand(&turn, 4021000U, false, '2', 3U);
+  HOST_ASSERT(turn.state == '2');
 }
 
 
@@ -722,6 +853,7 @@ int main(int argc, char **argv)
 {
   FILE *trace = argc > 1 ? fopen(argv[1], "w") : tmpfile();
   HOST_ASSERT(trace != NULL);
+  TestSequenceDiagnostics();
   TestCommandFlow();
   TestTranslation();
   TestTxResult();

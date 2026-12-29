@@ -42,7 +42,7 @@ def test_inputs():
             self.tick = 0
 
         def after(self, ms, callback):
-            assert ms == 6
+            assert ms == panel.InputMonitor.KEY_RELEASE_CONFIRM_MS
             self.tick += 1
             self.callbacks[self.tick] = callback
             return self.tick
@@ -73,15 +73,28 @@ def test_inputs():
     monitor = panel.InputMonitor(queue, lambda: None, lambda k, d: edges.append((k, d)))
     monitor.key("w", True, (25, 10))
     monitor.key("w", False, (25, 510))
-    monitor.key("w", True, (25, 510))
+    monitor.key("w", True, (25, 657))
     queue.flush()
-    check(edges == [("w", True)], "同键同时标重复对不生成松键或第二次按下")
+    check(edges == [("w", True)] and monitor.held == {"w"},
+          "长按重复事件即使时间戳不同也不产生假松键")
     monitor.key("w", False, (25, 700))
-    monitor.key("w", True, (25, 702))
-    check(edges[-2:] == [("w", False), ("w", True)], "不同时标的快速重新按下仍先发送真实释放")
-    monitor.key("w", False, (25, 705))
+    queue.flush()
+    check(edges[-1] == ("w", False) and not monitor.held,
+          "没有后续重复按下时确认真实松键并停止驱动")
+    monitor.key("w", True, (25, 710))
+    monitor.key("w", False, (25, 715))
+    monitor.key("w", True, (25, 730))
+    queue.flush()
+    check(edges[-2:] == [("w", False), ("w", True)] and monitor.held == {"w"},
+          "确认过真实松键后再次按下会开启新一轮驱动")
+    monitor.key("w", False, (25, 740))
     queue.flush()
     check(edges[-1] == ("w", False) and not monitor.held, "独立松开经短定时器送达")
+    monitor.key("a", True, (25, 800))
+    monitor.key("a", False, (25, 810))
+    monitor.key("d", True, (25, 811))
+    check(edges[-2:] == [("a", False), ("d", True)] and monitor.held == {"d"},
+          "反向平移键紧接切换时先确认旧键释放，再处理新键按下")
     for button in (1, 2, 3, 4):
         inputs.mouse(button, True)
     inputs.mouse(1, False)
@@ -130,13 +143,18 @@ def test_drive_keys():
             inputs.change(key, True)
             report(8, "L")
             report(9, "A")
-            inputs.change("mouse-F", True)
             if key in "qe":
+                inputs.change("mouse-F", True)
                 check(c.op in ("1", "2", "3", "4") and not inputs.blocked,
                       "前后与旋转方向允许组合驱动")
             else:
-                check(tx[-1] == panel.packet("X") and c.op == "P", "同轴鼠标与键盘输入触发急停")
-            inputs.change("mouse-F", False)
+                conflict_source = {"w": "s", "s": "w", "a": "d", "d": "a"}[key]
+                inputs.change(conflict_source, True)
+                check(c.op == "P" and inputs.blocked and (not tx or tx[-1] == panel.packet("X")),
+                      "相反平移按键保持停止且屏蔽当前按住组合")
+                inputs.change(conflict_source, False)
+            if key in "qe":
+                inputs.change("mouse-F", False)
             report(10, "L")
             check(c.op == "P", "冲突后仍按住的键不能自动重启")
 
@@ -185,11 +203,33 @@ def test_drive_keys():
     check(inputs.blocked and c.op == "P", "同一平移轴的相反按键仍触发停止")
 
 
+def test_reply_count_jitter():
+    """重复回包计数容忍 UART 处理延迟，计数超时后仍撤销驱动。"""
+    c = panel.Control(True)
+
+    def report(token, replies, state="L"):
+        row = sample(token, replies, state, state == "L")
+        row.profile = "SPEED5"
+        return c.reply(row)
+
+    report(20_000, 0)
+    report(40_000, 1)
+    c.press("F")
+    check(report(60_000, 1) == panel.packet("V", 60_000), "已确认链路后进入自动解锁")
+    check(report(80_000, 2, "A") == panel.packet("F", 80_000), "解锁后提交前进操作")
+    check(report(100_000, 2, "F") == panel.packet("F", 100_000) and c.link,
+          "回包计数暂时重复时继续续发当前方向")
+    check(report(200_001, 2, "F") == panel.packet("P", 200_001) and not c.link,
+          "回包计数超过 100 ms 未推进时撤销驱动")
+
+
 def main():
     """交叉验证 CRC、报告解析、持续按住运动、松键和每报告确认。"""
     record("STEP", "本机键鼠输入显示")
     test_inputs()
     test_drive_keys()
+    test_reply_count_jitter()
+    test_diagonal_keys()
     record("STEP", "电脑报告与 CRC 协议")
     check(panel.packet("A", 0x12345678) == bytes.fromhex("a54112345678a32c"),
           "操作、报告序号大端编码和 CRC16 与板端样例一致")
@@ -211,8 +251,30 @@ def main():
     check(panel.Sample.parse((",".join(combined_fields) + "\n").encode()).state == "1",
           "SPEED5 能解析前进加左旋组合状态")
     if len(sys.argv) > 1:
-        record("STEP", "读入 C 专项实际生成的两条停机报告")
-        first, padded = Path(sys.argv[1]).read_bytes().splitlines(keepends=True)
+        record("STEP", "交叉检查板端生成的回包锁定与单轮停机报告")
+        released, late, first, padded = Path(sys.argv[1]).read_bytes().splitlines(keepends=True)
+        mismatch = panel.Sample.parse(late)
+        check(mismatch.token == 29226138 and mismatch.sequence == (29144145, 29165144, 0, 2000, "Q", "Q", 22999),
+              "重复消费旧报告序号被拒，快照保留已消费状态")
+        check("22.999 ms" in mismatch.fault_text() and "2.000 ms" in mismatch.fault_text(),
+              "面板区分回包所指报告和本轮报告的年龄")
+        used = panel.Sample.parse(released)
+        row = next(csv.DictReader([panel.CSV_HEADER, used.csv_row(0)]))
+        check(row["seq_op"] == "P" and row["seq_prev_op"] == "F" and row["seq_available"] == "0"
+              and row["seq_reply_age_us"] == "2000" and row["fault_id"] == "",
+              "普通重复回包诊断字段与单轮故障快照分开")
+        legacy = b",".join(late.split(b",")[:34])
+        check(not panel.Sample.parse(legacy).sequence, "保留 34 字段旧版序号故障报告")
+        wrapped = panel.Sample.parse(legacy + b",4294937296,10000,1,1000,81,0")
+        check(wrapped.sequence[-1] == 41000, "微秒序号跨 32 位回绕仍可计算年龄")
+        for bad in (late.rsplit(b",", 1)[0], late.replace(b",L,", b",Q,"),
+                    late.replace(b"seq_used", b"stop"), late.replace(b",0,2000,", b",2,2000,")):
+            try:
+                panel.Sample.parse(bad)
+            except ValueError:
+                check(True, "拒绝截断、状态错误或标志无效的回包快照")
+            else:
+                check(False, "错误的序号快照被接受")
         stalled = panel.Sample.parse(first)
         check(stalled.profile == "SPEED5" and stalled.csv_row(0).split(",")[1] == "SPEED5",
               "新固件与日志明确标注 SPEED5")
@@ -244,9 +306,10 @@ def main():
     record("STEP", "主机串口收发轨迹记录原始帧、报告序号和写入长度")
     port, trace = io.BytesIO(), io.StringIO()
     probe = sample(1234, 9)
-    panel.write_traced(port, panel.packet("P", 1234), trace, 5.0, probe, 2)
+    panel.write_traced(port, panel.packet("P", 1234), trace, 5.0, probe, 2, 32197)
     panel.write_traced(port, panel.packet("X"), trace)
     rx, stop = csv.DictReader((panel.LINK_HEADER + trace.getvalue()).splitlines())
+    check(rx["max_read_gap_us"] == "32197" and not stop["max_read_gap_us"], "读轮询最大间隔只随报告记录")
     check(port.getvalue() == panel.packet("P", 1234) + panel.packet("X"), "记录时保持串口字节顺序与内容")
     check(rx["rx_token"] == rx["tx_token"] == "1234" and rx["lines"] == "2"
           and rx["replies"] == "9" and rx["bytes_written"] == "8", "回包关联同批报告与发送长度")
@@ -284,6 +347,138 @@ def main():
     control.press("F")
     check(control.reply(sample(10, 9)) == panel.packet("P", 10), "报告版本改变时撤销许可")
     print("电脑面板协议检查完成")
+
+
+def test_diagonal_keys():
+    """验证 W+A/D、S+A/D 的斜向编码和板端状态确认。"""
+    check(panel.DIAGONAL[("B", "J")] == "O" and panel.DIAGONAL[("B", "K")] == "T",
+          "S+A、S+D 分别对应左后和右后斜移")
+    c = panel.Control(True)
+    sent = []
+    inputs = panel.DriveInputs(c, sent.append)
+
+    def reply(token, state, ready=False):
+        row = sample(token, token - 1, state, ready)
+        row.profile = "SPEED5"
+        return c.reply(row)
+
+    reply(1, "L", True)
+    reply(2, "L", True)
+    inputs.change("w", True)
+    check(reply(3, "L", True) == panel.packet("V", 3), "W 先走原有自动解锁握手")
+    check(reply(4, "A") == panel.packet("F", 4), "板端确认解锁后启动直行")
+    check(reply(5, "F") == panel.packet("F", 5), "直行状态完成回显确认")
+
+    for key, op, state in (("a", "M", "左前斜移"), ("d", "N", "右前斜移")):
+        if key == "a":
+            inputs.change(key, True)
+            check(c.op == op and not inputs.blocked and not sent,
+                  "W+A 发送左前斜移 M，不触发冲突停止")
+            check(reply(6, op) == panel.packet(op, 6), "板端确认 W+A 左前斜移")
+            check(panel.STATES[op] == state, "M 在面板显示左前斜移")
+            inputs.change(key, False)
+            check(c.op == "F", "松开 A 后保留 W 直行")
+            inputs.change("d", True)
+            check(c.op == "F" and c.transition_next == "N", "快速改按 D 时先排队直行桥接，再切右前")
+            check(reply(7, "M") == panel.packet("F", 7), "左前斜移收到桥接命令")
+            check(reply(8, "F") == panel.packet("N", 8), "板端确认直行后再提交右前斜移")
+            check(reply(9, "N") == panel.packet("N", 9), "板端确认右前斜移状态")
+        else:
+            check(c.op == op and not inputs.blocked,
+                  "W+D 从直行状态切换为右前斜移 N")
+            check(reply(10, op) == panel.packet(op, 10), "板端确认 W+D 右前斜移")
+            check(panel.STATES[op] == state, "N 在面板显示右前斜移")
+            inputs.change(key, False)
+            check(c.op == "F", "松开 D 后保留 W 直行")
+    turn = panel.Control(True)
+    turn.last = sample(20, 10, "1")
+    turn.last.profile = "SPEED5"
+    turn.link = True
+    turn.op = "1"
+    turn_inputs = panel.DriveInputs(turn, lambda frame: None)
+    turn_inputs.held.update(("w", "q"))
+    turn_inputs.change("q", False)
+    turn_inputs.change("e", True)
+    check(turn.op == "F" and turn.transition_next == "2",
+          "直行加左旋快速切右旋时排队直行桥接")
+    def turn_report(token, state):
+        row = sample(token, token - 10, state)
+        row.profile = "SPEED5"
+        return turn.reply(row)
+    check(turn_report(21, "1") == panel.packet("F", 21), "从前进左旋状态先发前进桥接")
+    check(turn_report(22, "F") == panel.packet("2", 22), "确认前进后再发前进右旋")
+    check(turn_report(23, "2") == panel.packet("2", 23), "板端完成左右旋切换")
+
+    reverse = panel.Control(True)
+    reverse.last = sample(30, 15, "B")
+    reverse.last.profile = "SPEED5"
+    reverse.link = True
+    reverse.op = "B"
+    reverse_inputs = panel.DriveInputs(reverse, lambda frame: None)
+    reverse_inputs.held.add("s")
+    reverse_inputs.change("e", True)
+    check(reverse.op == "4" and not reverse_inputs.blocked,
+          "S+E 合成为后退右旋组合操作码 4")
+
+    def reverse_report(token, state):
+        row = sample(token, token - 15, state)
+        row.profile = "SPEED5"
+        return reverse.reply(row)
+
+    check(reverse_report(31, "4") == panel.packet("4", 31), "板端确认后退右旋组合")
+    reverse_inputs.change("e", False)
+    reverse_inputs.change("q", True)
+    check(reverse.op == "B" and reverse.transition_next == "3",
+          "后退时右旋切左旋先排队后退桥接")
+    check(reverse_report(32, "4") == panel.packet("B", 32), "从后退右旋状态发后退桥接")
+    check(reverse_report(33, "B") == panel.packet("3", 33), "确认后退桥接后再发后退左旋")
+    check(reverse_report(34, "3") == panel.packet("3", 34), "板端完成后退左右旋切换")
+    reverse_inputs.change("q", False)
+    reverse_inputs.change("e", True)
+    check(reverse.op == "B" and reverse.transition_next == "4",
+          "后退时左旋切右旋同样先排队后退桥接")
+
+    for keys, op in ((("w", "a", "q"), "a"), (("w", "d", "q"), "b"),
+                     (("s", "a", "q"), "c"), (("s", "d", "q"), "d"),
+                     (("w", "a", "e"), "e"), (("w", "d", "e"), "f"),
+                     (("s", "a", "e"), "g"), (("s", "d", "e"), "h")):
+        full = panel.DriveInputs(panel.Control(True), lambda frame: None)
+        full.control.last = sample(40, 20, "A")
+        full.control.last.profile = "SPEED5"
+        full.control.link = True
+        for key in keys:
+            full.change(key, True)
+        check(full.control.op == op and not full.blocked,
+              f"{'+'.join(key.upper() for key in keys)} 三轴组合映射到 {op}")
+
+    switch = panel.Control(True)
+    switch.last = sample(50, 25, "F")
+    switch.last.profile = "SPEED5"
+    switch.link = True
+    switch.op = "F"
+    switch_inputs = panel.DriveInputs(switch, lambda frame: None)
+    switch_inputs.held.add("w")
+    switch_inputs.change("w", False)
+    switch_inputs.change("s", True)
+    check(switch.op == "D" and switch.transition_next == "B",
+          "前进切后退保持按键意图，先受控停车")
+    def switch_report(token, replies, state, ready=False, zeros=0):
+        row = sample(token, replies, state, ready, zeros=zeros)
+        row.profile = "SPEED5"
+        return row
+
+    check(switch.reply(switch_report(51, 26, "D")) == panel.packet("H", 51),
+          "方向反转停车期间维持通信")
+    parked = switch_report(52, 27, "L", False, zeros=3)
+    check(switch.reply(parked) == panel.packet("P", 52) and switch.transition_next == "B",
+          "停车后的零电流确认帧期间保留后退目标但不提前解锁")
+    parked = switch_report(53, 28, "L", True)
+    check(switch.reply(parked) == panel.packet("V", 53) and switch.pending == "B",
+          "停车完成后自动重新解锁并恢复当前按住的后退目标")
+    ready = switch_report(54, 29, "A")
+    check(switch.reply(ready) == panel.packet("B", 54), "板端解锁后恢复后退命令")
+
+    print("斜向键盘映射检查完成")
 
 
 if __name__ == "__main__":
